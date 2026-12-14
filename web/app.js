@@ -73,6 +73,50 @@
     syncPlan: null,
     syncPoll: null,
     strmTimer: null,
+    // 2.4.0 影视整理：页面状态（表单草稿不随轮询重绘；服务端数据在 org.settings/strategy/plan）
+    organize: {
+      loaded: false,
+      loading: false,
+      error: '',
+      pollError: '',
+      status: null,
+      settings: null,
+      strategy: null,
+      strategyError: '',
+      strategyYaml: '',
+      strategyDirty: false,
+      strategyResult: null,
+      strategyBusy: false,
+      strategySourceOpen: false,
+      tab: 'settings',
+      plan: null,
+      planJobId: '',
+      planSig: '',
+      planState: '',
+      planStale: false,
+      planStaleReason: '',
+      selected: new Set(),
+      selectionTouched: false,
+      sourceDraft: [],
+      targetDraft: { cid: '0', name: '网盘根目录', path: '/' },
+      tmdbMeta: { tmdbKeyConfigured: false, tmdbKeyMasked: '', tmdbProxyConfigured: false, tmdbProxy: '' },
+      clearTmdbKey: false,
+      clearTmdbProxy: false,
+      tmdbTest: null,
+      editingId: '',
+      history: { loaded: false, loading: false, error: '', items: [], detailId: '', detail: null, detailLoading: false, detailError: '' },
+      pick: null,
+      pollTimer: null,
+      pollToken: 0,
+      pollBusy: false,
+      cooldownUntil: 0,
+      refreshSources: false,
+      saveBusy: false,
+      settingsError: '',
+      settingsNotice: '',
+      busyHint: '',
+      scanRequestedAt: 0,
+    },
   };
 
   // ---------------------------------------------------------------- helpers
@@ -90,10 +134,14 @@
     const ct = res.headers.get('content-type') || '';
     const data = ct.includes('json') ? await res.json().catch(() => ({})) : await res.text();
     if (!res.ok || (data && data.error)) {
-      const err = new Error((data && data.error) || `HTTP ${res.status}`);
+      const raw = data && typeof data === 'object' ? data : {};
+      // 优先 message（/api/organize 等新接口：{ error: code, message, details }）；旧接口可能只有 error 文本
+      const err = new Error(raw.message || raw.error || `HTTP ${res.status}`);
       err.status = res.status;
-      err.code = data && data.code;
-      err.needLogin = Boolean(data && data.needLogin);
+      err.code = raw.code || raw.error;
+      err.details = raw.details;
+      err.data = raw;
+      err.needLogin = Boolean(raw.needLogin);
       throw err;
     }
     return data;
@@ -171,8 +219,11 @@ function fmtSize(bytes) {
   // ----------------------------------------------------------------- modals
 
   let modalResolve = null;
+  // 弹窗关闭后的清理回调（影视整理的目录选择器/行内修正表单用来清状态并刷新预览）。
+  let modalOnClose = null;
 
   function openModal(html) {
+    modalOnClose = null;
     const mask = $('#modalMask');
     const box = $('#modalBox');
     box.innerHTML = html;
@@ -196,7 +247,12 @@ function fmtSize(bytes) {
     }
     const fn = modalResolve;
     modalResolve = null;
+    const onClose = modalOnClose;
+    modalOnClose = null;
     if (fn) fn(result === undefined ? null : result);
+    if (onClose) {
+      try { onClose(result === undefined ? null : result); } catch (err) { /* 清理失败不影响关闭 */ }
+    }
   }
 
   function askText({ title, label, value = '', placeholder = '', confirmText = '确定' }) {
@@ -367,7 +423,7 @@ function fmtSize(bytes) {
       const wantedDl = new URLSearchParams(location.search).get('dl');
       if (wantedDl && DL_GROUPS[wantedDl]) state.dlFilter = wantedDl;
       const wanted = new URLSearchParams(location.search).get('view');
-      const views = ['home', 'files', 'offline', 'downloads', 'junk', 'playback', 'play302', 'sync', 'share', 'settings'];
+      const views = ['home', 'files', 'offline', 'downloads', 'junk', 'playback', 'play302', 'sync', 'share', 'settings', 'organize'];
       if (wanted && views.includes(wanted)) {
         gotoView(wanted);
         // ?view=sync&new=1 直接打开新建任务弹窗（也方便截图/给用户发链接）
@@ -537,6 +593,7 @@ function fmtSize(bytes) {
   }
 
   function gotoView(view) {
+    if (view !== 'organize') stopOrganizePolling();
     state.selection.clear();
     state.search = '';
     state.searchResults = null;
@@ -581,6 +638,10 @@ function fmtSize(bytes) {
       loadJunkRules().then(() => {
         if (new URLSearchParams(location.search).get('scan') === '1') scanJunk();
       });
+    }
+    if (view === 'organize') {
+      loadOrganize();
+      startOrganizePolling();
     }
   }
 
@@ -729,8 +790,3209 @@ function fmtSize(bytes) {
     if (!state.loggedIn) return;
     if (state.view === 'files') return refreshCurrent();
     if (state.view === 'home') return loadOverview();
+    if (state.view === 'organize') {
+      loadOrganize({ forceStrategy: true });
+      startOrganizePolling();
+      return;
+    }
     // 其它页面重新进入当前 view：各页自己的 loader 会重新拉数据。
     return gotoView(state.view);
+  }
+
+  // ==================================================================
+  // 2.4.0 影视整理（media organize）
+  // 页面职责：设置（设置/分类策略/自动整理）、扫描预览（人工修正/执行）、
+  // 历史记录；轮询只更新状态条与计划区，不重绘正在编辑的设置表单。
+  // ==================================================================
+
+  const ORG_TABS = [
+    { id: 'settings', label: '设置' },
+    { id: 'preview', label: '扫描预览' },
+    { id: 'history', label: '历史' },
+  ];
+
+  // 模板可用变量（与 backend/lib/organize/template.js buildTemplateContext 对应）。
+  const ORG_TEMPLATE_VARS = [
+    ['{{title}}', '片名（电影 / 剧集名）'],
+    ['{{original_title}}', '原始标题'],
+    ['{{year}}', '年份'],
+    ['{{title_year}}', '片名 (年份)'],
+    ['{{type}}', '类型（电影 / 电视剧）'],
+    ['{{category}}', '分类名'],
+    ['{{season}}', '季号（两位，如 01）'],
+    ['{{season_fmt}}', '季号（如 S01）'],
+    ['{{season_episode}}', '季集编号（如 S01E02）'],
+    ['{{episode}}', '集号（两位，如 02）'],
+    ['{{episode_title}}', '分集标题'],
+    ['{{part}}', '分段（Part1 等）'],
+    ['{{edition}}', '版本（导演剪辑版等）'],
+    ['{{variant}}', '版本变体'],
+    ['{{videoFormat}}', '分辨率（2160p / 1080p）'],
+    ['{{resourceType}}', '片源（BluRay / WEB-DL）'],
+    ['{{effect}}', '特效标记（HDR / DV）'],
+    ['{{videoCodec}}', '视频编码（x265 / H.264）'],
+    ['{{audioCodec}}', '音频编码'],
+    ['{{releaseGroup}}', '发布组'],
+    ['{{tmdbid}}', 'TMDB ID'],
+    ['{{imdbid}}', 'IMDb ID'],
+    ['{{fileExt}}', '扩展名（含点，如 .mkv）'],
+  ];
+
+  const ORG_STATE_TEXT = {
+    queued: '排队中',
+    scanning: '扫描中',
+    preview: '待执行',
+    executing: '执行中',
+    running: '执行中',
+    paused: '已暂停',
+    'paused-by-throttle': '限流暂停',
+    completed: '已完成',
+    failed: '失败',
+    cancelled: '已取消',
+    interrupted: '已中断',
+    'rate-limited': '限流中断',
+  };
+
+  const ORG_PHASE_TEXT = {
+    scan: '扫描来源',
+    recognize: '识别与分类',
+    classify: '识别与分类',
+    execute: '执行整理',
+    batch: '执行整理',
+  };
+
+  const ORG_STALE_TEXT = {
+    'settings-changed': '整理设置已变化',
+    'strategy-changed': '分类策略已变化',
+    'strategy-reset': '分类策略已恢复默认',
+  };
+
+  const ORG_ITEM_STATUS = {
+    ready: { text: '就绪', tone: 'ok' },
+    'needs-confirm': { text: '待确认', tone: 'warn' },
+    conflict: { text: '冲突', tone: 'danger' },
+    excluded: { text: '已排除', tone: 'plain' },
+    pending: { text: '待执行', tone: 'warn' },
+    in_flight: { text: '执行中', tone: 'warn' },
+    done: { text: '已完成', tone: 'ok' },
+    partial: { text: '部分完成', tone: 'warn' },
+    failed: { text: '失败', tone: 'danger' },
+    skipped: { text: '已跳过', tone: 'plain' },
+    unknown: { text: '结果未知', tone: 'warn' },
+  };
+
+  const ORG_CONFIDENCE_TEXT = { high: '高', medium: '中', low: '低' };
+
+  // ---------------------------------------------------------- 基础小工具
+
+  function orgTime(ms) {
+    if (!ms) return '—';
+    try {
+      return fmtDateTime(Number(ms));
+    } catch (err) {
+      return '—';
+    }
+  }
+
+  function orgErrorText(err) {
+    if (!err) return '未知错误';
+    if (typeof err === 'string') return err;
+    let msg = err.message || String(err);
+    if (err.details && Array.isArray(err.details)) {
+      const parts = [];
+      for (const d of err.details) {
+        if (!d) continue;
+        if (typeof d === 'string') { parts.push(d); continue; }
+        if (Array.isArray(d.errors)) {
+          for (const e of d.errors) {
+            if (e && e.message) parts.push(`${d.template ? `模板 ${d.template} ` : ''}${e.line ? `第 ${e.line} 行：` : ''}${e.message}`);
+          }
+          continue;
+        }
+        if (d.message) parts.push(`${d.field ? `${d.field}：` : ''}${d.message}`);
+        else if (d.code) parts.push(String(d.code));
+      }
+      if (parts.length) msg += `（${parts.slice(0, 6).join('；')}${parts.length > 6 ? '…' : ''}）`;
+    }
+    if (err.code && !msg.includes(String(err.code))) msg += ` [${err.code}]`;
+    return msg;
+  }
+
+  function orgPlanIdFromStatus(st) {
+    if (!st) return '';
+    if (st.activeJob && st.activeJob.jobId) return String(st.activeJob.jobId);
+    if (st.lastJob && st.lastJob.jobId) return String(st.lastJob.jobId);
+    return '';
+  }
+
+  function orgToneForState(stateName) {
+    if (stateName === 'completed' || stateName === 'preview') return 'ok';
+    if (stateName === 'failed' || stateName === 'interrupted' || stateName === 'rate-limited') return 'danger';
+    if (['paused', 'paused-by-throttle', 'executing', 'running', 'scanning', 'queued', 'cancelled'].includes(stateName)) return 'warn';
+    return 'plain';
+  }
+
+  function orgPauseText(reason) {
+    if (reason === 'user') return '用户暂停';
+    if (reason === 'throttle') return '限流暂停';
+    if (reason === 'rate-limit' || reason === 'rate-limited') return '限流中断';
+    return reason ? String(reason) : '';
+  }
+
+  function orgTemplateVarsHtml() {
+    return `<div class="org-vars">${ORG_TEMPLATE_VARS.map(([key, desc]) => `<span class="org-var"><code>${esc(key)}</code>${esc(desc)}</span>`).join('')}</div>`;
+  }
+
+  function orgAutoStatusHtml() {
+    const org = state.organize;
+    const st = org.status || {};
+    const auto = st.auto || {};
+    if (!org.settings) return '';
+    const bits = [];
+    bits.push(`<span class="tag ${auto.enabled ? 'ok' : 'plain'}">自动整理${auto.enabled ? '已开启' : '未开启'}</span>`);
+    bits.push(`<span class="small muted">模式：${auto.mode === 'execute-high-confidence' ? '自动执行高置信度' : '仅预览'}</span>`);
+    const schedule = (org.settings.auto && org.settings.auto.schedule) || {};
+    if (schedule.mode === 'interval') bits.push(`<span class="small muted">每 ${esc(schedule.hours || 24)} 小时</span>`);
+    else bits.push(`<span class="small muted">每日 ${esc(schedule.time || '03:00')}</span>`);
+    bits.push(`<span class="small muted">下次：${auto.nextRunAt ? esc(orgTime(auto.nextRunAt)) : '—'}</span>`);
+    if (auto.lastRunAt) bits.push(`<span class="small muted">上次：${esc(orgTime(auto.lastRunAt))}${auto.lastResult ? `（${esc(ORG_STATE_TEXT[auto.lastResult] || auto.lastResult)}）` : ''}</span>`);
+    return bits.join(' ');
+  }
+
+  function orgScanProgressInfo() {
+    const org = state.organize;
+    const plan = org.plan;
+    if (!plan || !plan.progress || typeof plan.progress !== 'object') return null;
+    const p = plan.progress;
+    const active = org.status && org.status.activeJob;
+    const scanningNow = (active && ['queued', 'scanning'].includes(active.state)) || ['queued', 'scanning'].includes(plan.state);
+    if (!scanningNow && plan.state !== 'preview') return null;
+    if (p.phase === 'recognize') {
+      const done = Number(p.done) || 0;
+      const total = Number(p.total) || 0;
+      const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
+      return { pct, text: `识别与分类 ${done}/${total}${p.current ? ` · ${p.current}` : ''}` };
+    }
+    if (p.scanned != null || p.videos != null || p.source) {
+      const scanned = Number(p.scanned) || 0;
+      const videos = Number(p.videos) || 0;
+      return { pct: null, text: `已扫描 ${scanned} 个文件，发现 ${videos} 个候选视频${p.source ? ` · 当前：${p.source}` : ''}${p.done ? ' · 即将完成' : ''}` };
+    }
+    return { pct: null, text: '正在扫描来源目录…' };
+  }
+
+  // ---------------------------------------------------------- 数据读取
+
+  function orgMetaFromSettings(s) {
+    const m = (s && s.metadata) || {};
+    return {
+      tmdbKeyConfigured: Boolean(m.tmdbKeyConfigured),
+      tmdbKeyMasked: m.tmdbKeyMasked || '',
+      tmdbProxyConfigured: Boolean(m.tmdbProxyConfigured),
+      tmdbProxy: m.tmdbProxy || '',
+    };
+  }
+
+  function orgDefaultTargetDraft(settings) {
+    const t = (settings && settings.targetRoot) || {};
+    const cid = String(t.cid != null ? t.cid : '0') || '0';
+    if (cid === '0') return { cid: '0', name: '网盘根目录', path: '/' };
+    return { cid, name: t.name || t.path || cid, path: t.path || '' };
+  }
+
+  function orgDefaultSourceDraft(settings) {
+    const list = (settings && settings.sourceFolders) || [];
+    return list.map((f) => ({
+      cid: String(f.cid != null ? f.cid : ''),
+      name: f.name || f.path || String(f.cid != null ? f.cid : ''),
+      path: f.path || `/${f.name || f.cid}`,
+    }));
+  }
+
+  async function loadOrganize(options = {}) {
+    const org = state.organize;
+    if (org.loading) return;
+    org.loading = true;
+    if (state.view === 'organize' && !org.loaded) renderOrganize();
+    try {
+      const data = await api('/api/organize');
+      const fresh = data && data.status ? data : {};
+      org.loaded = true;
+      org.error = '';
+      org.pollError = '';
+      org.status = fresh.status || {};
+      // 兼容顶层 throttle 字段：后端当前把 throttle 同时放在 status 内与顶层，缺省时回填。
+      if (!org.status.throttle && fresh.throttle) org.status.throttle = fresh.throttle;
+      if (fresh.settings) {
+        org.settings = fresh.settings;
+        org.tmdbMeta = orgMetaFromSettings(fresh.settings);
+        org.sourceDraft = orgDefaultSourceDraft(fresh.settings);
+        org.targetDraft = orgDefaultTargetDraft(fresh.settings);
+      }
+      if (fresh.strategy && (!org.strategy || typeof org.strategy.yaml !== 'string')) org.strategy = fresh.strategy;
+      if (!org.strategyDirty && (!org.strategyYaml || options.forceStrategy)) {
+        if (org.strategy && typeof org.strategy.yaml === 'string' && org.strategy.yaml) org.strategyYaml = org.strategy.yaml;
+      }
+      const jobId = orgPlanIdFromStatus(org.status);
+      if (jobId) {
+        const t = org.status.activeJob || org.status.lastJob || {};
+        const sig = `${t.jobId || jobId}|${t.state || ''}|${t.updatedAt || 0}|${(t.progress && t.progress.done) || 0}`;
+        if (jobId !== org.planJobId || sig !== org.planSig) await fetchOrganizePlan(jobId, sig);
+      }
+      const needStrategy = !org.strategy || typeof org.strategy.yaml !== 'string' || !org.strategyYaml || options.forceStrategy;
+      if (needStrategy && (!org.strategyDirty || options.forceStrategy)) {
+        await loadOrganizeStrategy();
+        if (options.forceStrategy) org.strategyDirty = false;
+      }
+      if (state.view === 'organize') renderOrganize();
+    } catch (err) {
+      if (err && err.needLogin) {
+        org.loading = false;
+        showLogin();
+        return;
+      }
+      org.error = orgErrorText(err);
+      if (state.view === 'organize') renderOrganize();
+    } finally {
+      org.loading = false;
+      if (state.view === 'organize') {
+        if (!org.loaded && !org.error) renderOrganize();
+        else orgRefreshLive();
+      }
+    }
+  }
+
+  async function loadOrganizeStrategy() {
+    const org = state.organize;
+    try {
+      const st = await api('/api/organize/category-strategy');
+      if (st && typeof st === 'object') {
+        org.strategy = st;
+        if (st.yaml != null) org.strategyYaml = st.yaml || '';
+        org.strategyError = '';
+      }
+    } catch (err) {
+      if (err && err.needLogin) {
+        showLogin();
+        return;
+      }
+      org.strategyError = orgErrorText(err);
+    }
+  }
+
+  async function fetchOrganizePlan(jobId, sig) {
+    const org = state.organize;
+    if (!jobId) return;
+    try {
+      const data = await api(`/api/organize/plan/${enc(jobId)}`);
+      if (state.view !== 'organize' && !data) return;
+      const plan = data && data.plan ? data.plan : data;
+      if (!plan || typeof plan !== 'object') return;
+      if (data && data.stale && plan.stale == null) plan.stale = true;
+      if (data && data.staleReason && !plan.staleReason) plan.staleReason = data.staleReason;
+      orgApplyPlan(plan, sig || `${jobId}|${plan.state || ''}|${plan.updatedAt || 0}`);
+      if (state.view === 'organize') orgRefreshPreview();
+    } catch (err) {
+      if (err && err.needLogin) {
+        showLogin();
+        return;
+      }
+      org.planError = orgErrorText(err);
+      if (state.view === 'organize') orgRefreshLive();
+    }
+  }
+
+  function orgApplyPlan(plan, sig) {
+    const org = state.organize;
+    const prevJobId = org.planJobId;
+    org.plan = plan || null;
+    org.planJobId = (plan && plan.jobId) || '';
+    org.planState = (plan && plan.state) || '';
+    if (org.scanPending && !['queued', 'scanning'].includes(org.planState)) org.scanPending = 0;
+    org.planStale = Boolean(plan && plan.stale);
+    org.planStaleReason = (plan && plan.staleReason) || '';
+    org.planSig = sig || '';
+    org.planError = '';
+    if (prevJobId !== org.planJobId) {
+      org.editingId = '';
+      org.selectionTouched = false;
+    }
+    orgSyncSelection(plan, Boolean(org.selectionTouched && prevJobId === org.planJobId));
+  }
+
+  async function pollOrganizeOnce() {
+    const org = state.organize;
+    if (state.view !== 'organize') return;
+    if (org.pollBusy) return;
+    if (document.hidden) return;
+    org.pollBusy = true;
+    try {
+      const data = await api('/api/organize');
+      if (state.view !== 'organize') return;
+      org.pollError = '';
+      const st = (data && data.status) || {};
+      org.status = st;
+      if (!org.settings && data && data.settings) {
+        org.settings = data.settings;
+        org.tmdbMeta = orgMetaFromSettings(data.settings);
+        org.sourceDraft = orgDefaultSourceDraft(data.settings);
+        org.targetDraft = orgDefaultTargetDraft(data.settings);
+      }
+      if (!org.loaded) org.loaded = true;
+      const target = st.activeJob || st.lastJob || null;
+      if (target && target.jobId) {
+        const sig = `${target.jobId}|${target.state || ''}|${target.updatedAt || 0}|${(target.progress && target.progress.done) || 0}`;
+        if (sig !== org.planSig || String(target.jobId) !== org.planJobId) {
+          await fetchOrganizePlan(target.jobId, sig);
+        }
+      }
+      orgRefreshLive();
+    } catch (err) {
+      if (err && err.needLogin) {
+        stopOrganizePolling();
+        showLogin();
+        return;
+      }
+      org.pollError = orgErrorText(err);
+      orgRefreshLive();
+    } finally {
+      org.pollBusy = false;
+    }
+  }
+
+  function orgPollDelay() {
+    const org = state.organize;
+    const st = org.status || {};
+    const g = (st.throttle && st.throttle.global) || {};
+    const remaining = orgCooldownRemaining(g);
+    if (st.activeJob || remaining > 0) return 1000;
+    return 5000;
+  }
+
+  function scheduleOrganizePoll(token, delay) {
+    const org = state.organize;
+    if (token !== org.pollToken || state.view !== 'organize') return;
+    if (org.pollTimer) clearTimeout(org.pollTimer);
+    org.pollTimer = setTimeout(() => {
+      org.pollTimer = null;
+      if (token !== org.pollToken || state.view !== 'organize') return;
+      pollOrganizeOnce().catch(() => {}).then(() => {
+        if (token !== org.pollToken || state.view !== 'organize') return;
+        scheduleOrganizePoll(token, orgPollDelay());
+      });
+    }, delay);
+  }
+
+  function startOrganizePolling() {
+    const org = state.organize;
+    if (state.view !== 'organize') return;
+    if (org.pollTimer) return;
+    org.pollToken += 1;
+    org.pollBusy = false;
+    scheduleOrganizePoll(org.pollToken, 300);
+  }
+
+  function stopOrganizePolling() {
+    const org = state.organize;
+    org.pollToken += 1;
+    if (org.pollTimer) {
+      clearTimeout(org.pollTimer);
+      org.pollTimer = null;
+    }
+    org.pollBusy = false;
+  }
+
+  // ---------------------------------------------------------- 选择与状态
+
+  function orgSelectable(it) {
+    if (!it) return false;
+    if (it.conflict) return false;
+    return it.status === 'ready' || it.status === 'needs-confirm';
+  }
+
+  function orgDefaultSelected(it) {
+    if (!orgSelectable(it) || it.status !== 'ready') return false;
+    if (it.overwrite) return false;
+    if ((it.attachments || []).some((a) => a && a.overwrite)) return false;
+    return true;
+  }
+
+  function orgItemHasOverwrite(it) {
+    if (!it) return false;
+    return Boolean(it.overwrite || (it.attachments || []).some((a) => a && a.overwrite));
+  }
+
+  function orgSyncSelection(plan, keepTouched) {
+    const org = state.organize;
+    const items = plan && Array.isArray(plan.items) ? plan.items : [];
+    const next = new Set();
+    if (!keepTouched) {
+      for (const it of items) if (orgDefaultSelected(it)) next.add(String(it.id));
+      org.selected = next;
+      org.selectionTouched = false;
+      return;
+    }
+    const prev = org.selected;
+    for (const it of items) {
+      const id = String(it.id);
+      if (prev.has(id) && orgSelectable(it)) next.add(id);
+    }
+    org.selected = next;
+  }
+
+  function orgSelectedItems() {
+    const org = state.organize;
+    const plan = org.plan;
+    const items = plan && Array.isArray(plan.items) ? plan.items : [];
+    return items.filter((it) => org.selected.has(String(it.id)) && orgSelectable(it));
+  }
+
+  // ---------------------------------------------------------- 顶部状态条
+
+  function orgCooldownRemaining(g) {
+    const org = state.organize;
+    const now = Date.now();
+    const snap = Number(g && g.cooldownMs) || 0;
+    if (snap > 0) org.cooldownUntil = Math.max(org.cooldownUntil || 0, now + snap);
+    else if (org.cooldownUntil && org.cooldownUntil <= now) org.cooldownUntil = 0;
+    return Math.max(0, Math.ceil(((org.cooldownUntil || 0) - now) / 1000));
+  }
+
+  function orgDepsHtml() {
+    const org = state.organize;
+    const st = org.status || {};
+    const deps = st.dependencies || {};
+    if (!org.loaded || !deps || !Object.keys(deps).length) return '';
+    const list = [];
+    if (!state.loggedIn) list.push(`<div class="banner warn">尚未登录管理端，请先登录后再使用影视整理。</div>`);
+    if (deps.loggedIn === false) {
+      list.push(`<div class="banner warn">115 网盘未登录：扫描与执行前需要先登录 115。 <button class="btn small" data-org-go="settings">前往设置登录</button></div>`);
+    }
+    if (deps.tmdb && deps.tmdb.enabled && !deps.tmdb.keyConfigured) {
+      list.push(`<div class="banner warn">TMDB 已启用但尚未配置 API Key，识别将退回文件名解析；可在下方「TMDB」中填写。</div>`);
+    }
+    return list.join('');
+  }
+
+  function orgLiveHtml() {
+    const org = state.organize;
+    const st = org.status || {};
+    if (!org.loaded && !st.throttle) return '';
+    const t = st.throttle || {};
+    const g = t.global || {};
+    const ttask = t.task || null;
+    const active = st.activeJob || null;
+    const lastJob = st.lastJob || null;
+    const auto = st.auto || {};
+    const remaining = orgCooldownRemaining(g);
+    const opts = g.options || {};
+    const chips = [];
+    chips.push(`<span class="org-pill">在途 <b>${esc(g.running != null ? g.running : 0)}</b>${opts.concurrency ? ` / ${esc(opts.concurrency)}` : ''}</span>`);
+    chips.push(`<span class="org-pill">排队 <b>${esc(g.pending != null ? g.pending : 0)}</b></span>`);
+    chips.push(`<span class="org-pill">本分钟 <b>${esc(g.windowCount != null ? g.windowCount : 0)}</b>${opts.maxPerMinute ? ` / ${esc(opts.maxPerMinute)}` : ''}</span>`);
+    chips.push(`<span class="org-pill${remaining > 0 ? ' hot' : ''}" data-org-cooldown>冷却 <b>${remaining > 0 ? `${remaining}s` : '0s'}</b></span>`);
+    if (g.stats && g.stats.throttled) chips.push(`<span class="org-pill hot">累计限流 <b>${esc(g.stats.throttled)}</b></span>`);
+    if (auto.enabled) chips.push(`<span class="org-pill ok">自动整理 <b>${auto.nextRunAt ? esc(orgTime(auto.nextRunAt)) : '已开启'}</b></span>`);
+
+    let taskHtml = '';
+    const job = active || (lastJob && lastJob.state !== 'preview' ? lastJob : null) || null;
+    if (job || ttask) {
+      const stateName = (job && job.state) || (ttask && ttask.state) || '';
+      const phase = (job && job.phase) || (ttask && ttask.phase) || '';
+      const stateText = ORG_STATE_TEXT[stateName] || stateName || '—';
+      const phaseText = ORG_PHASE_TEXT[phase] || '';
+      const taskJobId = (job && job.jobId) || (ttask && ttask.jobId) || '';
+      const progress = (job && job.progress) || {};
+      const scanInfo = orgScanProgressInfo();
+      const isScan = Boolean(active) && ['queued', 'scanning'].includes(stateName);
+      let pct = null;
+      let barText = '';
+      if (isScan) {
+        if (scanInfo) { pct = scanInfo.pct; barText = scanInfo.text; }
+        else barText = stateName === 'queued' ? '排队等待扫描…' : '正在扫描来源目录…';
+      } else {
+        const done = Number(progress.done) || 0;
+        const totalP = Number(progress.total) || 0;
+        pct = totalP > 0 ? Math.min(100, Math.round((done / totalP) * 100)) : (['completed', 'failed', 'cancelled', 'interrupted', 'rate-limited'].includes(stateName) ? 100 : null);
+        barText = `条目 ${done}/${totalP}`;
+        if (progress.totalBatches) barText += ` · 批次 ${Number(progress.batches) || 0}/${progress.totalBatches}`;
+      }
+      const canPause = ['executing', 'running'].includes(stateName);
+      const canResume = ['paused', 'paused-by-throttle'].includes(stateName);
+      const buttons = [];
+      if (isScan) {
+        buttons.push(`<button class="btn small danger" data-org-action="cancel-job">取消扫描</button>`);
+      } else {
+        if (canPause) buttons.push(`<button class="btn small" data-org-action="pause-job">暂停</button>`);
+        if (['queued', 'executing', 'running', 'paused', 'paused-by-throttle'].includes(stateName)) {
+          buttons.push(`<button class="btn small danger" data-org-action="cancel-job">取消任务</button>`);
+        }
+      }
+      const throttleErr = (ttask && ttask.lastThrottleError) || (job && job.lastThrottleError) || null;
+      const throttleErrText = throttleErr ? (typeof throttleErr === 'string' ? throttleErr : (throttleErr.message || throttleErr.code || '')) : '';
+      const pauseReason = (job && job.pauseReason) || (ttask && ttask.pauseReason) || '';
+      let banner = '';
+      if (stateName === 'paused-by-throttle') {
+        banner = `<div class="banner warn org-throttle-banner"><span>⏸ 任务因 115 限流已自动暂停${throttleErrText ? `：${esc(throttleErrText)}` : ''}。冷却结束后点击继续恢复。</span><button class="btn small primary" data-org-action="resume-job">继续任务</button></div>`;
+      } else if (stateName === 'paused') {
+        banner = `<div class="banner warn"><span>任务已暂停${pauseReason ? `（${esc(orgPauseText(pauseReason))}）` : ''}。</span><button class="btn small primary" data-org-action="resume-job">继续任务</button></div>`;
+      } else if (stateName === 'rate-limited') {
+        banner = `<div class="banner warn">自动整理因 115 限流中断${throttleErrText ? `：${esc(throttleErrText)}` : ''}；稍后会按计划重试，也可手动重新扫描执行。</div>`;
+      }
+      const barHtml = barText
+        ? `<div class="progress${pct == null ? ' org-indeterminate' : ''}"><span${pct == null ? '' : ` style="width:${Math.max(0, Math.min(100, pct))}%"`}></span></div><div class="small muted">${esc(barText)}</div>`
+        : '';
+      taskHtml = `
+        <div class="org-task">
+          <div class="org-task-head">
+            <span class="org-task-title">当前任务</span>
+            <span class="tag ${orgToneForState(stateName)}">${esc(stateText)}</span>
+            ${job && job.auto ? '<span class="tag plain">自动</span>' : ''}
+            <span class="small muted">${esc(phaseText)}${pauseReason && stateName !== 'paused' ? ` · ${esc(orgPauseText(pauseReason))}` : ''}${taskJobId ? ` · ${esc(taskJobId)}` : ''}</span>
+            <span class="org-task-actions">${buttons.join('')}</span>
+          </div>
+          ${barHtml}
+          ${banner}
+        </div>`;
+    }
+
+    return `
+      <div class="org-live card">
+        <div class="org-live-row">
+          <span class="org-live-title">限流状态</span>
+          <div class="org-pills">${chips.join('')}</div>
+          <button class="btn small ghost" data-org-go="settings" title="打开「风控与限流」设置">风控与限流设置 →</button>
+        </div>
+        ${taskHtml}
+      </div>`;
+  }
+
+  function orgRefreshLive() {
+    const org = state.organize;
+    if (state.view !== 'organize') return;
+    const liveEl = $('#orgLive');
+    if (liveEl) {
+      const html = orgLiveHtml();
+      if (liveEl.__orgHtml !== html) {
+        liveEl.innerHTML = html;
+        liveEl.__orgHtml = html;
+      }
+    }
+    const depsEl = $('#orgDeps');
+    if (depsEl) {
+      const html = orgDepsHtml();
+      if (depsEl.__orgHtml !== html) {
+        depsEl.innerHTML = html;
+        depsEl.__orgHtml = html;
+      }
+    }
+    const autoEl = document.getElementById('orgAutoStatus');
+    if (autoEl) {
+      const html = orgAutoStatusHtml();
+      if (autoEl.__orgHtml !== html) {
+        autoEl.innerHTML = html;
+        autoEl.__orgHtml = html;
+      }
+    }
+    orgRefreshSaveBar();
+  }
+
+  // ---------------------------------------------------------- 页面骨架
+
+  function orgTabCountHtml(tabId) {
+    if (tabId === 'preview') {
+      const plan = state.organize.plan;
+      const n = plan && plan.items ? plan.items.length : 0;
+      return plan && n ? ` <span class="count">${esc(n)}</span>` : '';
+    }
+    if (tabId === 'history') {
+      const h = state.organize.history;
+      return h && h.items && h.items.length ? ` <span class="count">${esc(h.items.length)}</span>` : '';
+    }
+    return '';
+  }
+
+  function renderOrganize() {
+    const org = state.organize;
+    const tab = ORG_TABS.some((t) => t.id === org.tab) ? org.tab : 'settings';
+    const content = $('#content');
+    if (!content) return;
+    let body = '';
+    if (!org.loaded && org.loading) {
+      body = `<div class="loading">正在加载影视整理设置…</div>`;
+    } else if (!org.loaded && org.error) {
+      body = `<div class="empty"><p>${esc(org.error)}</p><button class="btn" data-org-action="reload">重试</button></div>`;
+    } else if (tab === 'preview') {
+      body = orgPreviewHtml();
+    } else if (tab === 'history') {
+      body = orgHistoryHtml();
+    } else {
+      body = orgSettingsHtml();
+    }
+    const tabsHtml = org.loaded
+      ? `<div class="tabs org-tabs" id="orgTabs">
+          ${ORG_TABS.map((t) => `<button data-org-tab="${t.id}" class="${tab === t.id ? 'active' : ''}">${esc(t.label)}${orgTabCountHtml(t.id)}</button>`).join('')}
+        </div>`
+      : '';
+    content.innerHTML = `
+      <div class="org-page" id="orgPage">
+        <div class="org-head">
+          <div class="org-head-main">
+            <h2>影视整理</h2>
+            <div class="small muted">识别来源文件夹中的电影 / 剧集，按模板重命名并移动或复制到「/电影」「/电视剧」；支持扫描预览、人工修正、自动整理。</div>
+          </div>
+          <div class="org-head-actions">
+            <button class="btn small" data-org-go="settings" title="打开「风控与限流」设置">风控与限流</button>
+            <button class="btn small" data-org-action="reload" ${org.loading ? 'disabled' : ''}>${org.loading ? '刷新中…' : '刷新'}</button>
+          </div>
+        </div>
+        ${org.error ? `<div class="banner warn">加载失败：${esc(org.error)} <button class="btn small" data-org-action="reload">重试</button></div>` : ''}
+        ${org.pollError && !org.error ? `<div class="banner warn">状态刷新失败：${esc(org.pollError)}（将继续自动重试）</div>` : ''}
+        <div id="orgLive">${orgLiveHtml()}</div>
+        <div id="orgDeps">${orgDepsHtml()}</div>
+        ${tabsHtml}
+        <div id="orgTab">${body}</div>
+      </div>`;
+    const liveEl = $('#orgLive');
+    if (liveEl) liveEl.__orgHtml = liveEl.innerHTML;
+    const depsEl = $('#orgDeps');
+    if (depsEl) depsEl.__orgHtml = depsEl.innerHTML;
+    const autoEl = document.getElementById('orgAutoStatus');
+    if (autoEl) autoEl.__orgHtml = autoEl.innerHTML;
+  }
+
+  function orgRefreshPreview() {
+    const org = state.organize;
+    if (state.view !== 'organize') return;
+    if (org.editingId) return; // 行内修正表单打开时不重绘，避免丢失输入
+    const tabEl = document.getElementById('orgTab');
+    if (tabEl && org.tab === 'preview') {
+      tabEl.innerHTML = orgPreviewHtml();
+    }
+    const countEl = document.querySelector('#orgTabs [data-org-tab="preview"] .count');
+    const n = org.plan && org.plan.items ? org.plan.items.length : 0;
+    if (countEl) countEl.textContent = n ? String(n) : '';
+    orgRefreshLive();
+  }
+
+  // ============================================================ 影视整理 · 设置
+
+  const ORG_DEFAULT_MOVIE_TEMPLATE = '{{title}}{% if year %} ({{year}}){% endif %}/{{title}}{% if year %} ({{year}}){% endif %}{% if part %}-{{part}}{% endif %}{% if videoFormat %} - {{videoFormat}}{% endif %}{{fileExt}}';
+  const ORG_DEFAULT_TV_TEMPLATE = '{{title}}{% if year %} ({{year}}){% endif %}/Season {{season}}/{{title}} - {{season_episode}}{% if part %}-{{part}}{% endif %}{% if episode %} - 第 {{episode}} 集{% endif %}{{fileExt}}';
+
+  function orgSourceLabel(s) {
+    if (!s) return '';
+    if (s.path) {
+      const p = String(s.path).trim();
+      if (!p) return s.name || String(s.cid || '');
+      return p.startsWith('/') ? p : `/${p}`;
+    }
+    return s.name || String(s.cid || '');
+  }
+
+  function orgSourceChipsHtml() {
+    const list = state.organize.sourceDraft || [];
+    if (!list.length) return '<span class="small muted">尚未选择来源文件夹</span>';
+    return list.map((s, i) => {
+      const label = orgSourceLabel(s);
+      return `<span class="tag plain org-chip" title="${esc(label)}">📁 ${esc(label)}<button type="button" class="org-chip-x" data-org-action="remove-source" data-org-index="${i}" title="移除来源">×</button></span>`;
+    }).join('');
+  }
+
+  function orgRefreshSourceChips() {
+    const el = document.getElementById('orgSourceChips');
+    if (el) el.innerHTML = orgSourceChipsHtml();
+    const countEl = document.getElementById('orgSourceCount');
+    if (countEl) {
+      const n = (state.organize.sourceDraft || []).length;
+      countEl.textContent = n ? `已选择 ${n} 个来源文件夹` : '尚未选择来源文件夹（保存前请至少选择一个）';
+    }
+  }
+
+  function orgTargetBoxHtml() {
+    const target = state.organize.targetDraft || { cid: '0', name: '网盘根目录', path: '/' };
+    const label = orgSourceLabel(target) || '/';
+    const rootTag = String(target.cid) === '0'
+      ? '<span class="tag plain">网盘根目录 /</span>'
+      : `<span class="tag ok">${esc(label)}</span>`;
+    return `
+      <div class="org-target-main">
+        <div class="org-field-label">整理目标根目录（可选，电影/剧集会放在其下的「电影」「电视剧」）</div>
+        <div class="org-target-paths">${rootTag}<span class="tag ok">${esc(label === '/' ? '/电影' : `${label}/电影`)}</span><span class="tag ok">${esc(label === '/' ? '/电视剧' : `${label}/电视剧`)}</span></div>
+        <div class="small muted">目标目录与文件名由「分类策略 + 命名模板」自动生成；分类可在扫描预览中逐条修正。来源不能与整理目标相同或互相包含。</div>
+      </div>
+      <div class="org-source-btns">
+        <button type="button" class="btn small primary" data-org-action="pick-target">选择目标…</button>
+        <button type="button" class="btn small ghost" data-org-action="reset-target-root" ${String(target.cid) === '0' ? 'disabled' : ''}>恢复网盘根目录</button>
+      </div>`;
+  }
+
+  function orgRefreshTargetBox() {
+    const el = document.getElementById('orgTargetBox');
+    if (el) el.innerHTML = orgTargetBoxHtml();
+  }
+
+  // ---------------------------------------------------------- 分类策略
+
+  function orgCategoryNames(categories) {
+    const out = { movie: [], tv: [] };
+    if (!categories || typeof categories !== 'object') return out;
+    for (const key of ['movie', 'tv']) {
+      const arr = Array.isArray(categories[key]) ? categories[key] : [];
+      for (const c of arr) {
+        if (c == null) continue;
+        if (typeof c === 'string') { if (c.trim()) out[key].push(c.trim()); continue; }
+        if (typeof c === 'object') {
+          const name = String(c.name || c.title || c.category || c.id || '').trim();
+          if (name) out[key].push(name);
+        }
+      }
+    }
+    return out;
+  }
+
+  function orgCategoriesHtml(categories) {
+    const names = orgCategoryNames(categories);
+    if (!names.movie.length && !names.tv.length) return '';
+    const list = (arr) => (arr.length ? arr.map((n) => `<span class="tag plain">${esc(n)}</span>`).join('') : '<span class="small muted">（无）</span>');
+    return `
+      <details class="org-cats">
+        <summary>当前生效分类（电影 ${names.movie.length} 个 / 剧集 ${names.tv.length} 个）</summary>
+        <div class="org-cat-row"><span class="org-cat-key">电影</span><div class="org-chips">${list(names.movie)}</div></div>
+        <div class="org-cat-row"><span class="org-cat-key">剧集</span><div class="org-chips">${list(names.tv)}</div></div>
+      </details>`;
+  }
+
+  function orgValidationLine(v) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    const line = Number(v.line) > 0 ? `第 ${v.line} 行：` : '';
+    return `${line}${v.message || v.code || JSON.stringify(v)}`;
+  }
+
+  function orgStrategyResultHtml() {
+    const r = state.organize.strategyResult;
+    if (!r) return '';
+    if (r.loading) return `<div class="banner org-result">正在${esc(r.action || '处理')}…</div>`;
+    const errors = Array.isArray(r.errors) ? r.errors : [];
+    const warnings = Array.isArray(r.warnings) ? r.warnings : [];
+    let html = '';
+    if (r.ok) html += `<div class="banner ok">${esc(r.message || '校验通过')}</div>`;
+    else html += `<div class="banner warn"><b>${esc(r.message || '校验未通过')}</b>${errors.length ? errors.map((e) => `<div class="org-result-line">${esc(orgValidationLine(e))}</div>`).join('') : ''}</div>`;
+    if (warnings.length) html += `<div class="banner warn"><b>警告（${warnings.length}）：</b>${warnings.map((w) => `<div class="org-result-line">${esc(orgValidationLine(w))}</div>`).join('')}</div>`;
+    return html;
+  }
+
+  function orgRefreshStrategyResult() {
+    const el = document.getElementById('orgStrategyResult');
+    if (el) el.innerHTML = orgStrategyResultHtml();
+  }
+
+  function orgRefreshStrategyDirty() {
+    const org = state.organize;
+    const el = document.getElementById('orgStrategyDirty');
+    if (el) el.hidden = !org.strategyDirty;
+  }
+
+  function orgRefreshStrategyBadges() {
+    const org = state.organize;
+    const st = org.strategy || {};
+    const summary = (org.status && org.status.strategy) || {};
+    const source = st.source || summary.source || 'builtin';
+    const effective = st.effective || summary.effective || 'builtin';
+    const ok = st.ok !== undefined ? Boolean(st.ok) : summary.ok !== false;
+    const set = (id, text, cls) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = `tag ${cls}`;
+    };
+    set('orgStrategySourceTag', `来源：${source === 'custom' ? '自定义' : '内置'}`, source === 'custom' ? 'warn' : 'plain');
+    set('orgStrategyEffectiveTag', `生效：${effective === 'custom' ? '自定义' : '内置'}`, effective === 'custom' ? 'warn' : 'plain');
+    set('orgStrategyOkTag', ok ? '校验通过' : '校验失败', ok ? 'ok' : 'danger');
+  }
+
+  function orgStrategyCardHtml() {
+    const org = state.organize;
+    const st = org.strategy || {};
+    const summary = (org.status && org.status.strategy) || {};
+    const source = st.source || summary.source || 'builtin';
+    const effective = st.effective || summary.effective || 'builtin';
+    const ok = st.ok !== undefined ? Boolean(st.ok) : summary.ok !== false;
+    const errors = Array.isArray(st.errors) && st.errors.length ? st.errors : (Array.isArray(summary.errors) ? summary.errors : []);
+    const warnings = Array.isArray(st.warnings) && st.warnings.length ? st.warnings : (Array.isArray(summary.warnings) ? summary.warnings : []);
+    const loaded = typeof st.yaml === 'string';
+    const busy = Boolean(org.strategyBusy);
+    const yaml = org.strategyYaml != null ? org.strategyYaml : '';
+    return `
+      <section class="card org-card org-strategy" id="orgStrategyCard">
+        <div class="org-strategy-head">
+          <h3>二级分类策略</h3>
+          <div class="org-strategy-badges">
+            <span class="tag ${source === 'custom' ? 'warn' : 'plain'}" id="orgStrategySourceTag">来源：${source === 'custom' ? '自定义' : '内置'}</span>
+            <span class="tag ${effective === 'custom' ? 'warn' : 'plain'}" id="orgStrategyEffectiveTag">生效：${effective === 'custom' ? '自定义' : '内置'}</span>
+            <span class="tag ${ok ? 'ok' : 'danger'}" id="orgStrategyOkTag">${ok ? '校验通过' : '校验失败'}</span>
+            <span class="org-dirty" id="orgStrategyDirty" ${org.strategyDirty ? '' : 'hidden'}>● 有未保存修改</span>
+          </div>
+        </div>
+        <div class="hint">分类策略决定「/电影」「/电视剧」下的子分类目录与分类规则（YAML）。保存后旧的扫描预览会失效，需要重新扫描；自定义策略校验失败或读取失败时自动回退到内置策略。</div>
+        ${!loaded && org.strategyError ? `<div class="banner warn">读取分类策略失败：${esc(org.strategyError)} <button type="button" class="btn small" data-org-action="strategy-reload">重新加载</button></div>` : ''}
+        ${!loaded && !org.strategyError && !org.strategyBusy ? `<div class="banner warn">分类策略内容尚未加载。 <button type="button" class="btn small" data-org-action="strategy-reload">重新加载</button></div>` : ''}
+        ${loaded && errors.length ? `<div class="banner warn"><b>当前自定义策略存在错误（已回退内置生效）：</b>${errors.map((e) => `<div class="org-result-line">${esc(orgValidationLine(e))}</div>`).join('')}</div>` : ''}
+        ${warnings.length ? `<div class="banner warn"><b>策略警告（${warnings.length}）：</b>${warnings.map((w) => `<div class="org-result-line">${esc(orgValidationLine(w))}</div>`).join('')}</div>` : ''}
+        <div class="field">
+          <label>分类策略 YAML（可直接编辑，或导入 .yaml 文件；导入只填入文本框，不会自动保存）</label>
+          <textarea id="orgStrategyYaml" class="org-yaml" rows="16" spellcheck="false" placeholder="加载中…" ${busy ? 'disabled' : ''}>${esc(yaml)}</textarea>
+        </div>
+        <div class="org-strategy-actions">
+          <button type="button" class="btn small" data-org-action="strategy-import" ${busy ? 'disabled' : ''}>导入 YAML 文件</button>
+          <input type="file" id="orgStrategyFile" accept=".yaml,.yml,.txt,text/yaml,text/plain" hidden>
+          <button type="button" class="btn small" data-org-action="strategy-export">导出当前 YAML</button>
+          <button type="button" class="btn small" data-org-action="strategy-validate" ${busy ? 'disabled' : ''}>校验</button>
+          <button type="button" class="btn small primary" data-org-action="strategy-save" ${busy ? 'disabled' : ''}>保存策略</button>
+          <button type="button" class="btn small danger" data-org-action="strategy-reset" ${busy ? 'disabled' : ''}>恢复默认策略</button>
+        </div>
+        <div id="orgStrategyResult">${orgStrategyResultHtml()}</div>
+        ${orgCategoriesHtml(st.categories || summary.categories)}
+      </section>`;
+  }
+
+  function orgReadStrategyYaml() {
+    const el = document.getElementById('orgStrategyYaml');
+    if (!el) return state.organize.strategyYaml || '';
+    return String(el.value == null ? '' : el.value);
+  }
+
+  function orgSyncStrategyDirty() {
+    const org = state.organize;
+    const cur = orgReadStrategyYaml();
+    const saved = (org.strategy && typeof org.strategy.yaml === 'string') ? org.strategy.yaml : (org.strategyYaml || '');
+    org.strategyDirty = cur !== saved;
+    org.strategyYaml = cur;
+    orgRefreshStrategyDirty();
+  }
+
+  function orgStrategyBusySet(busy) {
+    state.organize.strategyBusy = Boolean(busy);
+    const card = document.getElementById('orgStrategyCard');
+    if (!card) return;
+    card.querySelectorAll('button[data-org-action^="strategy-"], #orgStrategyYaml').forEach((el) => {
+      if (el.id === 'orgStrategyYaml') el.disabled = Boolean(busy);
+      else if (el.dataset.orgAction !== 'strategy-export') el.disabled = Boolean(busy);
+    });
+  }
+
+  async function orgReloadStrategy() {
+    const org = state.organize;
+    org.strategyBusy = true;
+    org.strategyError = '';
+    org.strategyResult = { loading: true, action: '加载分类策略' };
+    if (state.view === 'organize' && org.tab === 'settings') {
+      const tabEl = document.getElementById('orgTab');
+      if (tabEl) tabEl.innerHTML = orgSettingsHtml();
+    }
+    try {
+      await loadOrganizeStrategy();
+      if (state.view === 'organize' && org.tab === 'settings') {
+        const tabEl = document.getElementById('orgTab');
+        if (tabEl) tabEl.innerHTML = orgSettingsHtml();
+      }
+      if (org.strategyError) toast(`加载分类策略失败：${org.strategyError}`, 'error');
+      else toast('分类策略已重新加载', 'ok');
+    } finally {
+      org.strategyBusy = false;
+      if (state.view === 'organize' && org.tab === 'settings') {
+        const tabEl = document.getElementById('orgTab');
+        if (tabEl) tabEl.innerHTML = orgSettingsHtml();
+      }
+    }
+  }
+
+  async function orgValidateStrategy() {
+    const org = state.organize;
+    if (org.strategyBusy) return;
+    const yaml = orgReadStrategyYaml();
+    org.strategyYaml = yaml;
+    org.strategyBusy = true;
+    org.strategyResult = { loading: true, action: '校验' };
+    orgRefreshStrategyResult();
+    orgStrategyBusySet(true);
+    try {
+      const res = await api('/api/organize/category-strategy/validate', { method: 'POST', body: { yaml } });
+      const errors = Array.isArray(res && res.errors) ? res.errors : [];
+      const warnings = Array.isArray(res && res.warnings) ? res.warnings : [];
+      const ok = res && res.ok !== undefined ? Boolean(res.ok) : errors.length === 0;
+      org.strategyResult = { ok, message: ok ? '校验通过：当前 YAML 可保存生效' : `校验未通过：发现 ${errors.length} 个错误`, errors, warnings };
+    } catch (err) {
+      if (err && err.needLogin) { org.strategyBusy = false; orgStrategyBusySet(false); showLogin(); return; }
+      let errors = [];
+      if (err && Array.isArray(err.details)) errors = err.details;
+      org.strategyResult = { ok: false, message: `校验请求失败：${orgErrorText(err)}`, errors, warnings: [] };
+    }
+    org.strategyBusy = false;
+    orgStrategyBusySet(false);
+    orgRefreshStrategyResult();
+  }
+
+  async function orgSaveStrategy() {
+    const org = state.organize;
+    if (org.strategyBusy) return;
+    const yaml = orgReadStrategyYaml();
+    org.strategyYaml = yaml;
+    org.strategyBusy = true;
+    org.strategyResult = { loading: true, action: '保存' };
+    orgRefreshStrategyResult();
+    orgStrategyBusySet(true);
+    try {
+      const st = await api('/api/organize/category-strategy', { method: 'POST', body: { yaml } });
+      if (st && typeof st === 'object') {
+        org.strategy = st;
+        if (typeof st.yaml === 'string') org.strategyYaml = st.yaml;
+        org.strategyDirty = false;
+        org.strategyError = '';
+        const errors = Array.isArray(st.errors) ? st.errors : [];
+        const warnings = Array.isArray(st.warnings) ? st.warnings : [];
+        if (st.ok === false) {
+          org.strategyResult = { ok: false, message: '已保存，但策略校验未通过，当前回退使用内置策略', errors, warnings };
+        } else {
+          org.strategyResult = { ok: true, message: '分类策略已保存并生效；旧的扫描预览已失效，请重新扫描', errors: [], warnings };
+        }
+      } else {
+        org.strategyDirty = false;
+        org.strategyResult = { ok: true, message: '分类策略已保存', errors: [], warnings: [] };
+      }
+      // 保存后重新拉取状态（plan 可能被标记 stale）
+      await loadOrganize({ forceStrategy: true });
+      if (state.view === 'organize' && org.tab === 'settings') {
+        const tabEl = document.getElementById('orgTab');
+        if (tabEl) tabEl.innerHTML = orgSettingsHtml();
+      }
+      toast('分类策略已保存', 'ok');
+    } catch (err) {
+      if (err && err.needLogin) { org.strategyBusy = false; orgStrategyBusySet(false); showLogin(); return; }
+      let errors = [];
+      if (err && Array.isArray(err.details)) {
+        for (const d of err.details) {
+          if (d && Array.isArray(d.errors)) errors = errors.concat(d.errors);
+          else if (d && d.message) errors.push(d);
+          else if (typeof d === 'string') errors.push(d);
+        }
+      }
+      // 保存失败：保留文本框内容，只显示错误
+      org.strategyResult = { ok: false, message: `保存失败：${orgErrorText(err)}`, errors, warnings: [] };
+      toast('分类策略保存失败，编辑内容已保留', 'error');
+    }
+    org.strategyBusy = false;
+    orgStrategyBusySet(false);
+    orgRefreshStrategyResult();
+    orgRefreshStrategyDirty();
+  }
+
+  async function orgResetStrategy() {
+    const org = state.organize;
+    if (org.strategyBusy) return;
+    const ok = await confirmDialog('恢复默认分类策略', '将删除自定义分类策略并恢复内置默认策略；此操作会保留当前文本框内容到恢复前？恢复后旧的扫描预览会失效，需要重新扫描。是否继续？');
+    if (!ok) return;
+    org.strategyBusy = true;
+    org.strategyResult = { loading: true, action: '恢复默认' };
+    orgRefreshStrategyResult();
+    orgStrategyBusySet(true);
+    try {
+      const st = await api('/api/organize/category-strategy/reset', { method: 'POST', body: {} });
+      if (st && typeof st === 'object') {
+        org.strategy = st;
+        if (typeof st.yaml === 'string') org.strategyYaml = st.yaml;
+      }
+      org.strategyDirty = false;
+      org.strategyError = '';
+      org.strategyResult = { ok: true, message: '已恢复内置默认分类策略', errors: [], warnings: [] };
+      await loadOrganize({ forceStrategy: true });
+      if (state.view === 'organize' && org.tab === 'settings') {
+        const tabEl = document.getElementById('orgTab');
+        if (tabEl) tabEl.innerHTML = orgSettingsHtml();
+      }
+      toast('已恢复默认分类策略', 'ok');
+    } catch (err) {
+      if (err && err.needLogin) { org.strategyBusy = false; orgStrategyBusySet(false); showLogin(); return; }
+      org.strategyResult = { ok: false, message: `恢复默认失败：${orgErrorText(err)}`, errors: [], warnings: [] };
+      toast('恢复默认分类策略失败', 'error');
+    }
+    org.strategyBusy = false;
+    orgStrategyBusySet(false);
+    orgRefreshStrategyResult();
+  }
+
+  function orgImportStrategyFile(file) {
+    const org = state.organize;
+    if (!file) return;
+    if (file.size > 256 * 1024) {
+      org.strategyResult = { ok: false, message: `导入失败：文件过大（${Math.round(file.size / 1024)}KB），分类策略 YAML 不能超过 256KB`, errors: [], warnings: [] };
+      orgRefreshStrategyResult();
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result == null ? '' : reader.result);
+      org.strategyYaml = text;
+      org.strategyDirty = true;
+      const ta = document.getElementById('orgStrategyYaml');
+      if (ta) ta.value = text;
+      orgRefreshStrategyDirty();
+      org.strategyResult = { ok: true, message: `已导入「${file.name}」到文本框（尚未保存，请校验后点击「保存策略」）`, errors: [], warnings: [] };
+      orgRefreshStrategyResult();
+      toast(`已读入「${file.name}」，尚未保存`, 'ok');
+    };
+    reader.onerror = () => {
+      org.strategyResult = { ok: false, message: '读取文件失败，请重试或直接粘贴 YAML 文本', errors: [], warnings: [] };
+      orgRefreshStrategyResult();
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function orgExportStrategy() {
+    const org = state.organize;
+    const yaml = orgReadStrategyYaml();
+    if (!yaml.trim()) {
+      toast('当前 YAML 为空，没有可导出的内容', 'error');
+      return;
+    }
+    try {
+      const blob = new Blob([yaml], { type: 'text/yaml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'category-strategy.yaml';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast('已导出 category-strategy.yaml', 'ok');
+    } catch (err) {
+      toast('导出失败：当前浏览器不支持本地下载', 'error');
+    }
+  }
+
+  // ---------------------------------------------------------- 目录选择器（来源）
+
+  function orgPathText(path) {
+    const names = (path || []).map((p) => String((p && p.name) || '')).filter(Boolean);
+    return `/${names.join('/')}`;
+  }
+
+  function orgPathsOverlap(a, b) {
+    const x = String(a || '');
+    const y = String(b || '');
+    if (!x || !y || x === '/' || y === '/') return false;
+    return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+  }
+
+  function orgPickForbidden(cid, path, mode) {
+    if (mode === 'target') return '';
+    if (String(cid) === '0') return '不能选择网盘根目录作为来源';
+    const arr = path || [];
+    if (arr.length && ['电影', '电视剧'].includes(String(arr[0].name || ''))) {
+      return '不能选择「/电影」「/电视剧」及其子目录作为来源';
+    }
+    return '';
+  }
+
+  function openOrgPicker(mode) {
+    const org = state.organize;
+    const isTarget = mode === 'target';
+    const selected = new Map();
+    for (const f of org.sourceDraft || []) {
+      const id = String(f.cid != null ? f.cid : '');
+      if (!id) continue;
+      selected.set(id, { cid: id, name: f.name || '', path: orgSourceLabel(f) });
+    }
+    org.pick = {
+      cid: '0',
+      path: [],
+      dirs: [],
+      total: 0,
+      loading: false,
+      error: '',
+      selected,
+      mode: isTarget ? 'target' : 'source',
+      chosen: isTarget ? { ...orgDefaultTargetDraft(org.settings) } : null,
+    };
+    openModal(`
+      <header><h2>${isTarget ? '选择整理目标文件夹' : '选择来源文件夹'}</h2><button type="button" class="btn ghost" data-close>✕</button></header>
+      <div class="body org-pick-body"><div id="orgPickerBox"><div class="small muted">正在加载目录…</div></div></div>
+      <footer>
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="button" class="btn primary" data-org-pick-done>${isTarget ? '确认整理目标' : '完成选择'}</button>
+      </footer>`);
+    modalOnClose = () => {
+      if (state.organize) state.organize.pick = null;
+    };
+    orgPickLoad();
+  }
+
+  async function orgPickLoad() {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    pick.loading = true;
+    pick.error = '';
+    orgRenderPicker();
+    try {
+      const data = await api(`/api/organize/dirs?cid=${enc(pick.cid)}`);
+      if (!state.organize || state.organize.pick !== pick) return;
+      pick.dirs = Array.isArray(data && data.dirs) ? data.dirs.map((d) => ({ id: String(d.id), name: String(d.name || '') })) : [];
+      pick.total = Number(data && data.total) || pick.dirs.length;
+    } catch (err) {
+      if (!state.organize || state.organize.pick !== pick) return;
+      pick.error = orgErrorText(err);
+      pick.dirs = [];
+      if (err && err.needLogin) showLogin();
+    }
+    pick.loading = false;
+    orgRenderPicker();
+  }
+
+  function orgPickSelectedListHtml(pick) {
+    const list = Array.from(pick.selected.values());
+    if (!list.length) return '<span class="small muted">尚未选择</span>';
+    return list.map((s) => `<span class="tag plain org-chip" title="${esc(s.path || s.name || s.cid)}">📁 ${esc(s.path || s.name || s.cid)}<button type="button" class="org-chip-x" data-org-pick-remove="${esc(s.cid)}" title="移除">×</button></span>`).join('');
+  }
+
+  function orgRenderPicker() {
+    const box = document.getElementById('orgPickerBox');
+    if (!box) return;
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    const isTarget = pick.mode === 'target';
+    const curPath = orgPathText(pick.path);
+    const curForbidden = orgPickForbidden(pick.cid, pick.path, pick.mode);
+    const curName = pick.path.length ? pick.path[pick.path.length - 1].name : '';
+    const curSelected = isTarget
+      ? Boolean(pick.chosen && String(pick.chosen.cid) === String(pick.cid))
+      : pick.selected.has(String(pick.cid));
+    const crumbs = [`<button type="button" class="org-crumb" data-org-pick-crumb="-1">根目录</button>`]
+      .concat(pick.path.map((p, i) => `<span class="org-crumb-sep">/</span><button type="button" class="org-crumb" data-org-pick-crumb="${i}">${esc(p.name || '')}</button>`))
+      .join('');
+    const dirs = pick.dirs || [];
+    const rows = dirs.map((d) => {
+      const id = String(d.id);
+      const childPath = pick.path.concat([{ id, name: d.name || '' }]);
+      const forb = orgPickForbidden(id, childPath, pick.mode);
+      const sel = isTarget
+        ? Boolean(pick.chosen && String(pick.chosen.cid) === id)
+        : pick.selected.has(id);
+      return `
+        <div class="org-pick-row${sel ? ' on' : ''}">
+          <button type="button" class="org-pick-name" data-org-pick-enter="${esc(id)}" data-org-pick-name="${esc(d.name || '')}" title="进入 ${esc(d.name || '')}">📁 <span>${esc(d.name || '(未命名)')}</span></button>
+          <span class="org-pick-actions">
+            <button type="button" class="btn small ghost" data-org-pick-enter="${esc(id)}" data-org-pick-name="${esc(d.name || '')}">进入</button>
+            <button type="button" class="btn small ${sel ? 'danger' : 'primary'}" data-org-pick-toggle="${esc(id)}" data-org-pick-name="${esc(d.name || '')}" ${forb ? `disabled title="${esc(forb)}"` : ''}>${isTarget ? (sel ? '当前目标' : '设为目标') : (sel ? '取消选择' : '选择')}</button>
+          </span>
+        </div>`;
+    }).join('');
+    box.innerHTML = `
+      <div class="org-pick-bar">
+        <div class="org-pick-crumbs">${crumbs}</div>
+        <div class="org-pick-btns">
+          <button type="button" class="btn small" data-org-pick-up ${pick.path.length ? '' : 'disabled'}>上一级</button>
+          <button type="button" class="btn small ghost" data-org-pick-refresh>刷新</button>
+          <button type="button" class="btn small ${curSelected ? 'danger' : 'primary'}" data-org-pick-toggle-cur ${curForbidden ? `disabled title="${esc(curForbidden)}"` : ''}>${isTarget ? (curSelected ? '当前目标' : '设为目标') : (curSelected ? '取消选择当前目录' : '选择当前目录')}</button>
+        </div>
+      </div>
+      <div class="small muted org-pick-note">当前位置：${esc(curPath)}${curForbidden ? ` · <span class="org-danger-text">${esc(curForbidden)}</span>` : ''} · ${isTarget ? '可选择任意文件夹作为整理根目录（根目录也可选）；电影进其下「电影」，剧集进其下「电视剧」；来源不能与整理目标相同或互相包含。' : '只能选择文件夹；根目录、/电影、/电视剧及其子目录不可选；多个来源不能相同或互相包含。'}</div>
+      ${pick.error ? `<div class="banner warn">加载目录失败：${esc(pick.error)} <button type="button" class="btn small" data-org-pick-refresh>重试</button></div>` : ''}
+      <div class="org-pick-list">${pick.loading ? '<div class="small muted">正在加载目录…</div>' : (rows || '<div class="small muted">该目录下没有子目录。</div>')}</div>
+      ${isTarget
+        ? `<div class="org-pick-selected"><div class="small muted">当前整理目标：</div><div class="org-chips">${pick.chosen ? `<span class="tag ok org-chip">📁 ${esc(pick.chosen.path || pick.chosen.name || '/')}</span>` : '<span class="small muted">尚未选择（默认网盘根目录）</span>'}</div></div>`
+        : `<div class="org-pick-selected"><div class="small muted">已选来源（${pick.selected.size}）：</div><div class="org-chips" id="orgPickSelectedChips">${orgPickSelectedListHtml(pick)}</div></div>`}`;
+  }
+
+  async function orgPickEnter(cid, name) {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    const id = String(cid);
+    pick.path = pick.path.concat([{ id, name: name || '' }]);
+    pick.cid = id;
+    await orgPickLoad();
+  }
+
+  async function orgPickUp() {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    if (pick.path.length <= 1) {
+      pick.path = [];
+      pick.cid = '0';
+    } else {
+      pick.path = pick.path.slice(0, -1);
+      pick.cid = pick.path[pick.path.length - 1].id;
+    }
+    await orgPickLoad();
+  }
+
+  async function orgPickCrumb(idx) {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    const i = Number(idx);
+    if (!Number.isFinite(i) || i < 0) {
+      pick.path = [];
+      pick.cid = '0';
+    } else {
+      pick.path = pick.path.slice(0, i + 1);
+      pick.cid = pick.path[pick.path.length - 1].id;
+    }
+    await orgPickLoad();
+  }
+
+  function orgPickToggle(cid, name) {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    const id = String(cid);
+    if (pick.mode === 'target') {
+      let path = null;
+      if (id === String(pick.cid)) path = pick.path.slice();
+      else {
+        const d = (pick.dirs || []).find((x) => String(x.id) === id);
+        if (d) path = pick.path.concat([{ id, name: d.name || name || '' }]);
+      }
+      if (!path) return;
+      const pstr = orgPathText(path) || '/';
+      const nm = name || (path.length ? path[path.length - 1].name : '') || '网盘根目录';
+      pick.chosen = { cid: id, name: nm, path: pstr };
+      orgRenderPicker();
+      return;
+    }
+    if (pick.selected.has(id)) {
+      pick.selected.delete(id);
+      orgRenderPicker();
+      return;
+    }
+    let path = null;
+    if (id === pick.cid) {
+      path = pick.path.slice();
+    } else {
+      const d = (pick.dirs || []).find((x) => String(x.id) === id);
+      if (d) path = pick.path.concat([{ id, name: d.name || name || '' }]);
+    }
+    if (!path) return;
+    const forb = orgPickForbidden(id, path);
+    if (forb) { toast(forb, 'error'); return; }
+    const newPathStr = orgPathText(path);
+    const targetDraft = org.targetDraft || {};
+    if (orgPathsOverlap(newPathStr, targetDraft.path)) {
+      toast(`不能与整理目标「${targetDraft.path}」相同或互相包含`, 'error');
+      return;
+    }
+    for (const s of pick.selected.values()) {
+      const sPath = s.path || '';
+      if (!sPath) continue;
+      if (sPath === newPathStr || newPathStr.startsWith(`${sPath}/`) || sPath.startsWith(`${newPathStr}/`)) {
+        toast(`不能与已选来源「${sPath}」相同或互相包含`, 'error');
+        return;
+      }
+    }
+    pick.selected.set(id, { cid: id, name: name || (path[path.length - 1] && path[path.length - 1].name) || '', path: newPathStr });
+    orgRenderPicker();
+  }
+
+  function orgPickToggleCurrent() {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    if (pick.mode === 'target') {
+      const name = pick.path.length ? pick.path[pick.path.length - 1].name : '网盘根目录';
+      pick.chosen = { cid: String(pick.cid), name, path: orgPathText(pick.path) || '/' };
+      orgRenderPicker();
+      return;
+    }
+    if (String(pick.cid) === '0') { toast('不能选择网盘根目录作为来源', 'error'); return; }
+    const name = pick.path.length ? pick.path[pick.path.length - 1].name : '';
+    orgPickToggle(pick.cid, name);
+  }
+
+  function orgPickRemove(cid) {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    pick.selected.delete(String(cid));
+    orgRenderPicker();
+  }
+
+  function orgPickDone() {
+    const org = state.organize;
+    const pick = org && org.pick;
+    if (!pick) return;
+    if (pick.mode === 'target') {
+      const chosen = pick.chosen || orgDefaultTargetDraft(org.settings);
+      for (const s of org.sourceDraft || []) {
+        if (orgPathsOverlap(chosen.path || '/', s.path || '')) {
+          toast(`整理目标不能与来源「${s.path || s.name}」相同或互相包含`, 'error');
+          return;
+        }
+      }
+      org.targetDraft = { cid: String(chosen.cid || '0'), name: chosen.name || '网盘根目录', path: chosen.path || '/' };
+      org.pick = null;
+      closeModal(null);
+      orgRefreshTargetBox();
+      toast(`整理目标已设为 ${orgSourceLabel(org.targetDraft)}（保存设置后生效）`, 'ok');
+      return;
+    }
+    const chosen = Array.from(pick.selected.values()).map((s) => ({ cid: String(s.cid), name: s.name || '', path: s.path || '' }));
+    for (let i = 0; i < chosen.length; i += 1) {
+      const p = chosen[i].path || '';
+      if (!p || p === '/' || ['/电影', '/电视剧'].some((x) => p === x || p.startsWith(`${x}/`))) {
+        toast(`来源「${p || chosen[i].name || chosen[i].cid}」不合法，请移除`, 'error');
+        return;
+      }
+      if (orgPathsOverlap(p, org.targetDraft && org.targetDraft.path)) {
+        toast(`来源「${p}」不能与整理目标「${org.targetDraft.path}」相同或互相包含`, 'error');
+        return;
+      }
+      for (let j = i + 1; j < chosen.length; j += 1) {
+        const q = chosen[j].path || '';
+        if (!q) continue;
+        if (p === q || p.startsWith(`${q}/`) || q.startsWith(`${p}/`)) {
+          toast(`来源「${p}」与「${q}」不能相同或互相包含`, 'error');
+          return;
+        }
+      }
+    }
+    org.sourceDraft = chosen.slice(0, 30);
+    org.pick = null;
+    closeModal(null);
+    orgRefreshSourceChips();
+    toast(chosen.length ? `已选择 ${chosen.length} 个来源文件夹（保存设置后生效）` : '已清空来源文件夹', 'ok');
+  }
+
+  // ---------------------------------------------------------- 设置表单
+
+  function orgSettingsErrorText(err) {
+    return orgErrorText(err);
+  }
+
+  function orgShowSettingsError(msg) {
+    const org = state.organize;
+    org.settingsError = msg || '';
+    const el = document.getElementById('orgSaveError');
+    if (!el) return;
+    el.hidden = !msg;
+    el.innerHTML = msg ? `<div class="banner warn">${esc(msg)}</div>` : '';
+  }
+
+  function orgSaveNoticeText() {
+    const org = state.organize;
+    const running = Boolean(org.status && org.status.activeJob);
+    if (running) return '当前有任务运行/暂停中：保存时只提交「自动整理」设置，其它修改请在任务结束后再保存。';
+    return '保存后旧的扫描预览会失效，需要重新扫描；TMDB Key / 代理留空不会覆盖已保存的值，清除请点对应「清除」按钮。';
+  }
+
+  function orgRefreshSaveBar() {
+    const org = state.organize;
+    if (!org || !org.settings) return;
+    const running = Boolean(org.status && org.status.activeJob);
+    const notice = document.getElementById('orgSaveNotice');
+    if (notice) notice.textContent = orgSaveNoticeText();
+    const btn = document.getElementById('orgSaveBtn');
+    if (btn) {
+      btn.disabled = Boolean(org.saveBusy);
+      btn.textContent = org.saveBusy ? '保存中…' : (running ? '保存自动整理设置' : '保存设置');
+    }
+    const note = document.getElementById('orgRunningNote');
+    if (note) note.hidden = !running;
+  }
+
+  function orgRefreshTmdbUi() {
+    const org = state.organize;
+    const meta = org.tmdbMeta || {};
+    const keyHint = document.getElementById('orgTmdbKeyHint');
+    if (keyHint) {
+      if (org.clearTmdbKey) keyHint.innerHTML = '<span class="org-danger-text">保存后将清除已保存的 TMDB API Key。</span>';
+      else if (meta.tmdbKeyConfigured) keyHint.innerHTML = `当前已配置：<code>${esc(meta.tmdbKeyMasked || '••••••••')}</code>；输入新值会覆盖，留空保持不变。`;
+      else keyHint.innerHTML = '尚未配置；还没有 Key？点击上方「申请 / 查看 API Key」登录 TMDB 免费申请 v3 Key。';
+    }
+    const proxyHint = document.getElementById('orgTmdbProxyHint');
+    if (proxyHint) {
+      if (org.clearTmdbProxy) proxyHint.innerHTML = '<span class="org-danger-text">保存后将清除已保存的 TMDB 代理。</span>';
+      else if (meta.tmdbProxyConfigured) proxyHint.textContent = '当前代理已明文填入上方输入框，可直接修改；点「清除」后保存可删除。';
+      else proxyHint.textContent = '未配置代理；留空表示不使用代理。';
+    }
+    const keyBtn = document.querySelector('[data-org-action="clear-tmdb-key"]');
+    if (keyBtn) keyBtn.textContent = org.clearTmdbKey ? '取消清除' : '清除';
+    const proxyBtn = document.querySelector('[data-org-action="clear-tmdb-proxy"]');
+    if (proxyBtn) proxyBtn.textContent = org.clearTmdbProxy ? '取消清除' : '清除';
+    const keyInput = document.getElementById('orgTmdbKey');
+    if (keyInput) {
+      keyInput.disabled = Boolean(org.clearTmdbKey);
+      if (org.clearTmdbKey) keyInput.value = '';
+      keyInput.placeholder = meta.tmdbKeyConfigured ? `已配置（${meta.tmdbKeyMasked || '••••••••'}），留空保持不变` : '输入 TMDB API Key（v3）';
+    }
+    const proxyInput = document.getElementById('orgTmdbProxy');
+    if (proxyInput) {
+      proxyInput.disabled = Boolean(org.clearTmdbProxy);
+      if (org.clearTmdbProxy) proxyInput.value = '';
+      else if (meta.tmdbProxyConfigured && !proxyInput.value) proxyInput.value = meta.tmdbProxy || '';
+      proxyInput.placeholder = '如 http://127.0.0.1:7890（留空不使用）';
+    }
+  }
+
+  function orgSyncModeUi() {
+    const checked = document.querySelector('input[name="orgMode"]:checked');
+    const mode = checked && checked.value === 'copy' ? 'copy' : 'move';
+    const hint = document.getElementById('orgCopyHint');
+    if (hint) hint.hidden = mode !== 'copy';
+    document.querySelectorAll('.org-radio').forEach((el) => {
+      const r = el.querySelector('input[name="orgMode"]');
+      el.classList.toggle('on', Boolean(r && r.checked));
+    });
+  }
+
+  function orgSyncAutoFields() {
+    const sel = document.getElementById('orgAutoScheduleMode');
+    if (!sel) return;
+    const daily = sel.value !== 'interval';
+    const tf = document.getElementById('orgAutoTimeField');
+    const hf = document.getElementById('orgAutoHoursField');
+    if (tf) tf.hidden = !daily;
+    if (hf) hf.hidden = daily;
+  }
+
+  function orgSettingsHtml() {
+    const org = state.organize;
+    const s = org.settings || {};
+    const meta = org.tmdbMeta || orgMetaFromSettings(s);
+    const auto = s.auto || {};
+    const schedule = auto.schedule || {};
+    const mode = s.mode === 'copy' ? 'copy' : 'move';
+    const mediaTypes = ['all', 'movie', 'tv'].includes(s.mediaTypes) ? s.mediaTypes : 'all';
+    const running = Boolean(org.status && org.status.activeJob);
+    const saveBusy = Boolean(org.saveBusy);
+    const autoMode = auto.mode === 'execute-high-confidence' ? 'execute-high-confidence' : 'preview';
+    const schedMode = schedule.mode === 'interval' ? 'interval' : 'daily';
+    const extensions = Array.isArray(s.extensions) ? s.extensions : [];
+    const excludeWords = Array.isArray(s.excludeWords) ? s.excludeWords : [];
+    const sources = org.sourceDraft || [];
+    return `
+      <div class="org-settings" id="orgSettings">
+        <div class="banner warn" id="orgRunningNote" ${running ? '' : 'hidden'}>当前有整理任务在运行或暂停中：设置页只能先保存「自动整理」相关选项；其它设置请等任务结束后再保存。</div>
+        <div class="org-settings-grid">
+
+          <section class="card wide org-card">
+            <h3>来源与目标</h3>
+            <div class="org-source-row">
+              <div class="org-source-main">
+                <div class="org-field-label">来源文件夹（可多选，最多 30 个）</div>
+                <div class="org-chips" id="orgSourceChips">${orgSourceChipsHtml()}</div>
+                <div class="small muted" id="orgSourceCount">${sources.length ? `已选择 ${sources.length} 个来源文件夹` : '尚未选择来源文件夹（保存前请至少选择一个）'}</div>
+              </div>
+              <div class="org-source-btns">
+                <button type="button" class="btn small primary" data-org-action="pick-source">选择目录…</button>
+              </div>
+            </div>
+            <div class="hint org-source-tips">
+              <div>来源限制：不能选择网盘根目录；不能选择「/电影」「/电视剧」或其子目录；不能与整理目标相同或互相包含；多个来源之间不能相同或互相包含；来源下的视频文件会被扫描并按设置整理（移动或复制）。</div>
+            </div>
+            <div class="org-target-box" id="orgTargetBox">${orgTargetBoxHtml()}</div>
+          </section>
+
+          <section class="card org-card">
+            <h3>整理方式与选项</h3>
+            <div class="org-mode-options">
+              <label class="org-radio ${mode === 'move' ? 'on' : ''}">
+                <input type="radio" name="orgMode" value="move" ${mode === 'move' ? 'checked' : ''}>
+                <span><b>移动（move）</b><span class="small muted">源文件从原目录移走并重命名，不额外占用空间。默认。</span></span>
+              </label>
+              <label class="org-radio ${mode === 'copy' ? 'on' : ''}">
+                <input type="radio" name="orgMode" value="copy" ${mode === 'copy' ? 'checked' : ''}>
+                <span><b>复制（copy）</b><span class="small muted">保留源文件，在目标目录生成一份新文件；会多占一份空间。</span></span>
+              </label>
+            </div>
+            <div class="banner warn" id="orgCopyHint" ${mode === 'copy' ? '' : 'hidden'}>复制模式会在网盘里多占一份与来源视频等大的空间，请确认剩余容量充足。</div>
+            <div class="org-opt-grid">
+              <div class="field">
+                <label>媒体类型</label>
+                <div class="org-radio-inline">
+                  <label class="check-inline"><input type="radio" name="orgMediaTypes" value="all" ${mediaTypes === 'all' ? 'checked' : ''}> 全部</label>
+                  <label class="check-inline"><input type="radio" name="orgMediaTypes" value="movie" ${mediaTypes === 'movie' ? 'checked' : ''}> 仅电影</label>
+                  <label class="check-inline"><input type="radio" name="orgMediaTypes" value="tv" ${mediaTypes === 'tv' ? 'checked' : ''}> 仅剧集</label>
+                </div>
+              </div>
+              <label class="check-inline org-check"><input type="checkbox" id="orgCategoryEnabled" ${s.categoryEnabled !== false ? 'checked' : ''}> 启用分类（按分类策略归入子分类目录）</label>
+              <label class="check-inline org-check"><input type="checkbox" id="orgOverwrite" ${s.overwrite ? 'checked' : ''}> 允许覆盖目标位置已存在的同名文件</label>
+              <div class="hint">覆盖开关默认关闭：关闭时，目标已存在同名文件会标记为「冲突」并跳过；开启后新文件会覆盖旧文件，旧文件进入 115 网盘回收站（可在回收站恢复）。开启保存时会再次确认。</div>
+            </div>
+          </section>
+
+          <section class="card org-card">
+            <h3>过滤规则</h3>
+            <div class="field">
+              <label>视频扩展名（逗号或空格分隔；自动补点）</label>
+              <textarea id="orgExtensions" rows="2" spellcheck="false">${esc(extensions.join(', '))}</textarea>
+            </div>
+            <div class="field">
+              <label>排除词（每行一个或逗号分隔；文件名/路径包含则跳过，不区分大小写）</label>
+              <textarea id="orgExcludeWords" rows="2" spellcheck="false">${esc(excludeWords.join('\n'))}</textarea>
+            </div>
+            <div class="org-num-row">
+              <div class="field"><label>最小大小（MB）</label><input id="orgMinSizeMB" type="number" min="0" step="1" value="${esc(s.minSizeMB != null ? s.minSizeMB : 50)}"></div>
+              <div class="field"><label>最大扫描深度</label><input id="orgMaxDepth" type="number" min="1" max="30" step="1" value="${esc(s.maxDepth != null ? s.maxDepth : 10)}"></div>
+              <div class="field"><label>最大视频数</label><input id="orgMaxItems" type="number" min="1" max="10000" step="1" value="${esc(s.maxItems != null ? s.maxItems : 2000)}"></div>
+            </div>
+            <div class="hint">小于最小大小的视频（预告、样片等）会被过滤；超过最大视频数时扫描会失败并提示，请缩小来源或调大上限。</div>
+          </section>
+
+          <section class="card wide org-card">
+            <h3>命名模板</h3>
+            <div class="org-template-grid">
+              <div class="field">
+                <div class="org-field-head"><label for="orgMovieTemplate">电影模板</label><button type="button" class="btn small ghost" data-org-action="reset-movie-template">恢复默认</button></div>
+                <textarea id="orgMovieTemplate" class="org-template" rows="3" spellcheck="false">${esc(s.movieTemplate || ORG_DEFAULT_MOVIE_TEMPLATE)}</textarea>
+              </div>
+              <div class="field">
+                <div class="org-field-head"><label for="orgTvTemplate">剧集模板</label><button type="button" class="btn small ghost" data-org-action="reset-tv-template">恢复默认</button></div>
+                <textarea id="orgTvTemplate" class="org-template" rows="3" spellcheck="false">${esc(s.tvTemplate || ORG_DEFAULT_TV_TEMPLATE)}</textarea>
+              </div>
+            </div>
+            <div class="small muted">模板用 <code>/</code> 分隔目录与文件名；支持 <code>{{变量}}</code> 与 <code>{% if 变量 %}…{% endif %}</code> 条件。常用变量：</div>
+            ${orgTemplateVarsHtml()}
+          </section>
+
+          <section class="card org-card">
+            <h3>TMDB 识别</h3>
+            <label class="check-inline org-check"><input type="checkbox" id="orgTmdbEnabled" ${meta.tmdbEnabled !== false && (s.metadata || {}).tmdbEnabled !== false ? 'checked' : ''}> 启用 TMDB 识别（关闭后仅按文件名解析）</label>
+            <div class="field">
+              <label for="orgTmdbKey">TMDB API Key（v3） <a class="org-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">申请 / 查看 API Key ↗</a></label>
+              <div class="org-input-row">
+                <input id="orgTmdbKey" type="password" autocomplete="new-password" placeholder="${meta.tmdbKeyConfigured ? `已配置（${esc(meta.tmdbKeyMasked || '••••••••')}），留空保持不变` : '输入 TMDB API Key（v3）'}">
+                ${meta.tmdbKeyConfigured ? '<button type="button" class="btn small" data-org-action="clear-tmdb-key">清除</button>' : ''}
+              </div>
+              <div class="hint" id="orgTmdbKeyHint">${meta.tmdbKeyConfigured ? `当前已配置：<code>${esc(meta.tmdbKeyMasked || '••••••••')}</code>；输入新值会覆盖，留空保持不变。` : '尚未配置；还没有 Key？点击上方「申请 / 查看 API Key」登录 TMDB 免费申请 v3 Key。'}</div>
+            </div>
+            <div class="field">
+              <label for="orgTmdbBase">API 地址</label>
+              <input id="orgTmdbBase" value="${esc((s.metadata || {}).tmdbBase || 'https://api.themoviedb.org/3')}" placeholder="https://api.themoviedb.org/3">
+            </div>
+            <div class="field">
+              <label for="orgTmdbProxy">代理（http/https URL，明文显示，可带账号密码；可留空）</label>
+              <div class="org-input-row">
+                <input id="orgTmdbProxy" type="text" autocomplete="off" placeholder="如 http://127.0.0.1:7890（留空不使用）" value="${esc(meta.tmdbProxy || '')}">
+                ${meta.tmdbProxyConfigured ? '<button type="button" class="btn small" data-org-action="clear-tmdb-proxy">清除</button>' : ''}
+              </div>
+              <div class="hint" id="orgTmdbProxyHint">${meta.tmdbProxyConfigured ? '当前代理已明文填入上方输入框，可直接修改；点「清除」后保存可删除。' : '未配置代理；留空表示不使用代理。'}</div>
+            </div>
+            <div class="field">
+              <label for="orgTmdbLanguage">语言</label>
+              <input id="orgTmdbLanguage" value="${esc((s.metadata || {}).language || 'zh-CN')}" placeholder="zh-CN">
+            </div>
+            <div class="org-test-row">
+              <button type="button" class="btn small" data-org-action="tmdb-test">测试连接（用当前表单值，不自动保存）</button>
+            </div>
+            <div id="orgTmdbTestResult">${orgTmdbTestHtml()}</div>
+          </section>
+
+          <section class="card org-card">
+            <h3>自动整理</h3>
+            <label class="check-inline org-check"><input type="checkbox" id="orgAutoEnabled" ${auto.enabled ? 'checked' : ''}> 启用自动整理定时任务</label>
+            <div class="field">
+              <label for="orgAutoMode">自动模式</label>
+              <select id="orgAutoMode">
+                <option value="preview" ${autoMode === 'preview' ? 'selected' : ''}>仅预览（按调度扫描生成计划，不执行）</option>
+                <option value="execute-high-confidence" ${autoMode === 'execute-high-confidence' ? 'selected' : ''}>自动执行高置信度条目（ready 且无覆盖、无待确认）</option>
+              </select>
+            </div>
+            <div class="org-num-row">
+              <div class="field">
+                <label for="orgAutoScheduleMode">调度方式</label>
+                <select id="orgAutoScheduleMode">
+                  <option value="daily" ${schedMode === 'daily' ? 'selected' : ''}>每日定时</option>
+                  <option value="interval" ${schedMode === 'interval' ? 'selected' : ''}>固定间隔</option>
+                </select>
+              </div>
+              <div class="field" id="orgAutoTimeField" ${schedMode === 'daily' ? '' : 'hidden'}>
+                <label for="orgAutoTime">每日时间</label>
+                <input id="orgAutoTime" type="time" value="${esc(schedule.time || '03:00')}">
+              </div>
+              <div class="field" id="orgAutoHoursField" ${schedMode === 'interval' ? '' : 'hidden'}>
+                <label for="orgAutoHours">间隔（小时，1-168）</label>
+                <input id="orgAutoHours" type="number" min="1" max="168" step="1" value="${esc(schedule.hours != null ? schedule.hours : 24)}">
+              </div>
+            </div>
+            <div class="hint">自动整理按调度在后台扫描来源；「自动执行高置信度」只会执行 ready 且无覆盖、无待确认的条目，其余留在预览中等待人工确认。限流时自动任务会自动暂停/中断并按计划重试。</div>
+            <div class="org-auto-status" id="orgAutoStatus">${orgAutoStatusHtml()}</div>
+          </section>
+        </div>
+
+        <div class="org-savebar" id="orgSaveBar">
+          <div class="org-savebar-info">
+            <div class="small muted" id="orgSaveNotice">${esc(orgSaveNoticeText())}</div>
+            <div id="orgSaveError" ${org.settingsError ? '' : 'hidden'}>${org.settingsError ? `<div class="banner warn">${esc(org.settingsError)}</div>` : ''}</div>
+          </div>
+          <button type="button" class="btn primary" id="orgSaveBtn" data-org-action="save-settings" ${saveBusy ? 'disabled' : ''}>${saveBusy ? '保存中…' : (running ? '保存自动整理设置' : '保存设置')}</button>
+        </div>
+
+        ${orgStrategyCardHtml()}
+      </div>`;
+  }
+
+  function orgReadForm() {
+    const org = state.organize;
+    const running = Boolean(org.status && org.status.activeJob);
+    // 自动整理：任务运行中也可保存
+    const autoEnabled = Boolean((document.getElementById('orgAutoEnabled') || {}).checked);
+    const autoModeEl = document.getElementById('orgAutoMode');
+    const autoMode = autoModeEl && autoModeEl.value === 'execute-high-confidence' ? 'execute-high-confidence' : 'preview';
+    const schedModeEl = document.getElementById('orgAutoScheduleMode');
+    const schedMode = schedModeEl && schedModeEl.value === 'interval' ? 'interval' : 'daily';
+    const timeEl = document.getElementById('orgAutoTime');
+    const hoursEl = document.getElementById('orgAutoHours');
+    const time = timeEl ? String(timeEl.value || '') : '03:00';
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, error: '自动整理时间格式应为 HH:MM' };
+    const hours = hoursEl ? Number(hoursEl.value) : 24;
+    if (!Number.isFinite(hours) || hours < 1 || hours > 168) return { ok: false, error: '自动整理间隔必须在 1-168 小时之间' };
+    const auto = { enabled: autoEnabled, mode: autoMode, schedule: { mode: schedMode, time, hours: Math.round(hours) } };
+    if (running) return { ok: true, payload: { auto } };
+
+    const sources = (org.sourceDraft || []).map((f) => ({ cid: String(f.cid), name: f.name || '', path: f.path || '' })).filter((f) => f.cid);
+    if (!sources.length) return { ok: false, error: '请至少选择一个来源文件夹' };
+    const targetDraft = orgDefaultTargetDraft({ targetRoot: org.targetDraft || { cid: '0' } });
+    if (targetDraft.cid !== '0' && !targetDraft.path) return { ok: false, error: '请重新选择整理目标文件夹' };
+    if (targetDraft.cid !== '0') {
+      for (const src of sources) {
+        const sp = src.path || '';
+        if (!sp) continue;
+        if (sp === targetDraft.path || sp.startsWith(`${targetDraft.path}/`) || targetDraft.path.startsWith(`${sp}/`)) {
+          return { ok: false, error: `来源「${sp}」不能与整理目标「${targetDraft.path}」相同或互相包含` };
+        }
+      }
+    }
+
+    const modeEl = document.querySelector('input[name="orgMode"]:checked');
+    const mode = modeEl && modeEl.value === 'copy' ? 'copy' : 'move';
+    const mtEl = document.querySelector('input[name="orgMediaTypes"]:checked');
+    const mediaTypes = mtEl && ['all', 'movie', 'tv'].includes(mtEl.value) ? mtEl.value : 'all';
+    const categoryEnabled = Boolean((document.getElementById('orgCategoryEnabled') || {}).checked);
+    const overwrite = Boolean((document.getElementById('orgOverwrite') || {}).checked);
+    const movieTemplate = String(((document.getElementById('orgMovieTemplate') || {}).value) || '').trim();
+    const tvTemplate = String(((document.getElementById('orgTvTemplate') || {}).value) || '').trim();
+    if (!movieTemplate) return { ok: false, error: '电影模板不能为空' };
+    if (!tvTemplate) return { ok: false, error: '剧集模板不能为空' };
+    const extensions = String(((document.getElementById('orgExtensions') || {}).value) || '')
+      .split(/[,，\s]+/)
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean)
+      .map((x) => (x.startsWith('.') ? x : `.${x}`));
+    if (!extensions.length) return { ok: false, error: '至少保留一个视频扩展名' };
+    const excludeWords = String(((document.getElementById('orgExcludeWords') || {}).value) || '')
+      .split(/[,，\n]+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const minSizeMB = Number((document.getElementById('orgMinSizeMB') || {}).value);
+    const maxDepth = Number((document.getElementById('orgMaxDepth') || {}).value);
+    const maxItems = Number((document.getElementById('orgMaxItems') || {}).value);
+    if (!Number.isFinite(minSizeMB) || minSizeMB < 0) return { ok: false, error: '最小大小必须是不小于 0 的数字' };
+    if (!Number.isFinite(maxDepth) || maxDepth < 1 || maxDepth > 30) return { ok: false, error: '最大扫描深度必须在 1-30 之间' };
+    if (!Number.isFinite(maxItems) || maxItems < 1 || maxItems > 10000) return { ok: false, error: '最大视频数必须在 1-10000 之间' };
+
+    const tmdbEnabled = Boolean((document.getElementById('orgTmdbEnabled') || {}).checked);
+    const keyEl = document.getElementById('orgTmdbKey');
+    const keyVal = keyEl ? String(keyEl.value || '').trim() : '';
+    const baseEl = document.getElementById('orgTmdbBase');
+    const tmdbBase = String((baseEl && baseEl.value) || '').trim();
+    if (tmdbBase && !/^https?:\/\//i.test(tmdbBase)) return { ok: false, error: 'TMDB API 地址必须以 http:// 或 https:// 开头' };
+    const proxyEl = document.getElementById('orgTmdbProxy');
+    const proxyVal = proxyEl ? String(proxyEl.value || '').trim() : '';
+    if (proxyVal && !/^https?:\/\//i.test(proxyVal)) return { ok: false, error: 'TMDB 代理地址必须以 http:// 或 https:// 开头' };
+    const langEl = document.getElementById('orgTmdbLanguage');
+    const language = String((langEl && langEl.value) || '').trim() || 'zh-CN';
+
+    const metadata = { tmdbEnabled, tmdbBase: tmdbBase || 'https://api.themoviedb.org/3', language };
+    if (keyVal) metadata.tmdbKey = keyVal;
+    else if (org.clearTmdbKey) metadata.clearTmdbKey = true;
+    if (proxyVal) metadata.tmdbProxy = proxyVal;
+    else if (org.clearTmdbProxy) metadata.clearTmdbProxy = true;
+
+    return {
+      ok: true,
+      payload: {
+        targetRoot: { cid: targetDraft.cid, name: targetDraft.name, path: targetDraft.path },
+        sourceFolders: sources,
+        mode,
+        mediaTypes,
+        categoryEnabled,
+        movieTemplate,
+        tvTemplate,
+        overwrite,
+        extensions,
+        excludeWords,
+        minSizeMB: Math.round(minSizeMB),
+        maxDepth: Math.round(maxDepth),
+        maxItems: Math.round(maxItems),
+        metadata,
+        auto,
+      },
+    };
+  }
+
+  async function saveOrganizeSettings() {
+    const org = state.organize;
+    if (org.saveBusy) return;
+    orgShowSettingsError('');
+    const parsed = orgReadForm();
+    if (!parsed.ok) {
+      orgShowSettingsError(parsed.error);
+      toast(parsed.error, 'error');
+      return;
+    }
+    const payload = parsed.payload;
+    const running = Boolean(org.status && org.status.activeJob);
+    if (!running && payload.overwrite && !(org.settings && org.settings.overwrite)) {
+      const ok = await confirmDialog('确认开启覆盖旧文件', '开启后，目标位置已存在的同名文件会被新文件覆盖，旧文件将进入 115 网盘回收站（可在回收站恢复）。是否继续保存？');
+      if (!ok) return;
+    }
+    org.saveBusy = true;
+    orgRefreshSaveBar();
+    try {
+      const data = await api('/api/organize/settings', { method: 'POST', body: payload });
+      if (data && data.settings) org.settings = data.settings;
+      if (data && data.strategy && typeof data.strategy === 'object') {
+        org.strategy = data.strategy;
+        if (typeof data.strategy.yaml === 'string') org.strategyYaml = data.strategy.yaml;
+        org.strategyError = '';
+      }
+      org.tmdbMeta = orgMetaFromSettings(org.settings);
+      org.sourceDraft = orgDefaultSourceDraft(org.settings);
+      org.targetDraft = orgDefaultTargetDraft(org.settings);
+      org.clearTmdbKey = false;
+      org.clearTmdbProxy = false;
+      org.settingsError = '';
+      org.history = { loaded: false, loading: false, error: '', items: [], detailId: '', detail: null, detailLoading: false, detailError: '' };
+      org.saveBusy = false;
+      await loadOrganize({ forceStrategy: true });
+      if (state.view === 'organize') renderOrganize();
+      toast('设置已保存', 'ok');
+    } catch (err) {
+      org.saveBusy = false;
+      if (err && err.needLogin) { showLogin(); return; }
+      const msg = orgSettingsErrorText(err);
+      orgShowSettingsError(msg);
+      orgRefreshSaveBar();
+      toast(`保存失败：${msg}`, 'error');
+    }
+  }
+
+  // ---------------------------------------------------------- TMDB 测试连接
+
+  function orgTmdbTestHtml() {
+    const t = state.organize.tmdbTest;
+    if (!t) return '';
+    if (t.loading) return '<div class="banner org-result">正在测试 TMDB 连接…</div>';
+    if (t.error) return `<div class="banner warn">测试失败：${esc(t.error)}</div>`;
+    const r = t.result || {};
+    if (r.ok) {
+      return `<div class="banner ok">✓ ${esc(r.message || 'TMDB 连接成功')}${r.latencyMs != null ? `（${esc(r.latencyMs)} ms）` : ''}${r.source ? ` · 来源：${esc(r.source)}` : ''}</div>`;
+    }
+    return `<div class="banner warn">✗ 连接失败：${esc(r.message || r.error || '未知错误')}${r.code ? ` [${esc(r.code)}]` : ''}${r.detail ? `（${esc(r.detail)}）` : ''}</div>`;
+  }
+
+  function orgRefreshTmdbTest() {
+    const el = document.getElementById('orgTmdbTestResult');
+    if (el) el.innerHTML = orgTmdbTestHtml();
+  }
+
+  async function testOrganizeTmdb() {
+    const org = state.organize;
+    if (org.tmdbTest && org.tmdbTest.loading) return;
+    const body = {};
+    const keyEl = document.getElementById('orgTmdbKey');
+    const keyVal = keyEl ? String(keyEl.value || '').trim() : '';
+    if (keyVal) body.tmdbKey = keyVal;
+    if (org.clearTmdbKey) body.clearTmdbKey = true;
+    const baseEl = document.getElementById('orgTmdbBase');
+    const tmdbBase = String((baseEl && baseEl.value) || '').trim();
+    if (tmdbBase) body.tmdbBase = tmdbBase;
+    const proxyEl = document.getElementById('orgTmdbProxy');
+    const proxyVal = proxyEl ? String(proxyEl.value || '').trim() : '';
+    if (proxyVal) body.tmdbProxy = proxyVal;
+    if (org.clearTmdbProxy) body.clearTmdbProxy = true;
+    org.tmdbTest = { loading: true };
+    orgRefreshTmdbTest();
+    try {
+      const res = await api('/api/organize/tmdb/test', { method: 'POST', body });
+      org.tmdbTest = { result: res && typeof res === 'object' ? res : { ok: true, message: '连接成功' } };
+    } catch (err) {
+      if (err && err.needLogin) { org.tmdbTest = null; orgRefreshTmdbTest(); showLogin(); return; }
+      org.tmdbTest = { error: orgErrorText(err) };
+    }
+    orgRefreshTmdbTest();
+  }
+
+  // ---------------------------------------------------------- 模板默认值
+
+  function orgResetTemplate(which) {
+    const id = which === 'tv' ? 'orgTvTemplate' : 'orgMovieTemplate';
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = which === 'tv' ? ORG_DEFAULT_TV_TEMPLATE : ORG_DEFAULT_MOVIE_TEMPLATE;
+    el.focus();
+    toast(`${which === 'tv' ? '剧集' : '电影'}模板已恢复默认（尚未保存）`, 'ok');
+  }
+
+  // ============================================================ 影视整理 · 扫描预览
+
+  function orgItemEpisodeText(it) {
+    if (!it || it.mediaType !== 'tv') return '';
+    const s = it.season != null && it.season !== '' ? `S${String(it.season).padStart(2, '0')}` : '';
+    let e = '';
+    if (it.episode != null && it.episode !== '') {
+      const a = String(it.episode).padStart(2, '0');
+      if (it.episodeEnd != null && it.episodeEnd !== '' && String(it.episodeEnd) !== String(it.episode)) {
+        e = `E${a}-E${String(it.episodeEnd).padStart(2, '0')}`;
+      } else {
+        e = `E${a}`;
+      }
+    }
+    const base = [s, e].filter(Boolean).join('');
+    if (it.episodeTitle) return base ? `${base} · ${it.episodeTitle}` : it.episodeTitle;
+    return base;
+  }
+
+  function orgItemConflictText(it) {
+    if (!it) return '';
+    const c = it.conflict;
+    if (!c) return it.status === 'conflict' ? '存在冲突，需先解决' : '';
+    if (typeof c === 'string') return c;
+    if (c.detail) return String(c.detail);
+    if (c.message) return String(c.message);
+    const t = c.type || c.code || '';
+    const map = {
+      'invalid-path': '目标路径非法',
+      'target-is-file': '目标目录位置被同名文件占用',
+      'target-exists': '目标位置已存在同名文件',
+      'source-name-exists': '目标目录已有与源文件同名的文件',
+      'same-file': '源文件与目标是同一个文件',
+      'check-failed': '冲突检查失败（无法确认目标是否存在）',
+    };
+    return map[t] || String(t || '存在冲突');
+  }
+
+  function orgItemErrorText(it) {
+    if (!it || !it.error) return '';
+    const e = it.error;
+    if (typeof e === 'string') return e;
+    if (typeof e === 'object') return String(e.message || e.code || '') || '未知错误';
+    return String(e);
+  }
+
+  function orgItemStatusInfo(it) {
+    const status = (it && it.status) || 'unknown';
+    const info = ORG_ITEM_STATUS[status] || { label: status || '未知', tone: 'plain' };
+    return info;
+  }
+
+  function orgItemStatusTag(status) {
+    const info = ORG_ITEM_STATUS[status] || { label: status || '未知', tone: 'plain' };
+    return `<span class="tag ${info.tone}">${esc(info.label)}</span>`;
+  }
+
+  function orgScanningNow() {
+    const org = state.organize;
+    const st = org.status || {};
+    const plan = org.plan;
+    if (org.scanBusy) return true;
+    if (st.activeJob && ['queued', 'scanning'].includes(st.activeJob.state)) return true;
+    if (plan && ['queued', 'scanning'].includes(plan.state)) return true;
+    if (org.scanPending && Date.now() - org.scanPending < 6000) return true;
+    return false;
+  }
+
+  function orgLinkageHtml(linkage) {
+    if (!linkage || typeof linkage !== 'object') return '';
+    const tone = (v) => (v === 'ok' ? 'ok' : v === 'failed' ? 'danger' : v === 'partial' ? 'warn' : 'plain');
+    const label = (v) => (v === 'ok' ? '已更新' : v === 'failed' ? '失败' : v === 'partial' ? '部分完成' : v === 'skipped' ? '未涉及' : (v || '—'));
+    const bits = [];
+    if (linkage.index) bits.push(`<span class="tag ${tone(linkage.index)}">网盘索引：${esc(label(linkage.index))}</span>`);
+    if (linkage.strm) bits.push(`<span class="tag ${tone(linkage.strm)}">STRM 目录：${esc(label(linkage.strm))}</span>`);
+    if (linkage.mediaProxy) bits.push(`<span class="tag ${tone(linkage.mediaProxy)}">媒体反代缓存：${esc(label(linkage.mediaProxy))}</span>`);
+    const details = Array.isArray(linkage.details) ? linkage.details.filter(Boolean).map((d) => String(d)) : [];
+    if (!bits.length && !details.length) return '';
+    return `<div class="org-linkage"><div class="org-linkage-tags">${bits.join('')}</div>${details.length ? `<div class="small muted org-linkage-detail">${details.slice(0, 8).map((d) => esc(d)).join('；')}${details.length > 8 ? '…' : ''}</div>` : ''}</div>`;
+  }
+
+  function orgPlanWarningsHtml(warnings) {
+    const list = Array.isArray(warnings) ? warnings.map((w) => (typeof w === 'string' ? w : (w && (w.message || w.code)) || String(w))).filter(Boolean) : [];
+    if (!list.length) return '';
+    return `<div class="banner warn org-warnings"><b>提示（${list.length}）：</b><ul>${list.slice(0, 8).map((w) => `<li>${esc(w)}</li>`).join('')}${list.length > 8 ? `<li>…另有 ${list.length - 8} 条</li>` : ''}</ul></div>`;
+  }
+
+  function orgPlanSummaryHtml(plan) {
+    if (!plan) return '';
+    const org = state.organize;
+    const st = org.status || {};
+    const active = st.activeJob || null;
+    const c = plan.counts || {};
+    const items = Array.isArray(plan.items) ? plan.items : [];
+    const est = plan.estimated || {};
+    const stateName = plan.state || '';
+    const phaseText = ORG_PHASE_TEXT[plan.phase] || plan.phase || '';
+    const scanning = ['queued', 'scanning'].includes(stateName) || orgScanningNow();
+    const executing = ['executing', 'running', 'paused', 'paused-by-throttle'].includes(stateName);
+    const terminal = ['completed', 'failed', 'cancelled', 'interrupted', 'rate-limited'].includes(stateName);
+    const stale = Boolean(plan.stale);
+    const staleReason = plan.staleReason ? (ORG_STALE_TEXT[plan.staleReason] || plan.staleReason) : '规则或设置已变化';
+    const progress = orgScanProgressInfo();
+    const num = (v) => Number(v) || 0;
+    const doneN = items.filter((it) => ['done', 'partial', 'failed', 'skipped', 'unknown'].includes(it.status)).length;
+    const execPct = items.length ? Math.floor((doneN / items.length) * 100) : 0;
+    const errText = plan.error ? (typeof plan.error === 'string' ? plan.error : (plan.error.message || plan.error.code || '')) : '';
+    return `
+      <section class="card wide org-plan-card" id="orgPlanCard">
+        <div class="org-plan-head">
+          <div class="org-plan-title">
+            <h3>当前计划 <span class="mono org-plan-id">${esc(plan.jobId || '')}</span></h3>
+            <div class="org-plan-tags">
+              <span class="tag ${plan.auto ? 'warn' : 'plain'}">${plan.auto ? '自动整理' : '手动扫描'}</span>
+              <span class="tag ${orgToneForState(stateName)}">${esc(ORG_STATE_TEXT[stateName] || stateName || '—')}</span>
+              ${phaseText && (scanning || executing) ? `<span class="tag plain">${esc(phaseText)}</span>` : ''}
+              ${stale ? '<span class="tag danger">已过期</span>' : ''}
+            </div>
+          </div>
+          <div class="small muted">创建于 ${esc(orgTime(plan.createdAt))}${plan.updatedAt ? ` · 更新于 ${esc(orgTime(plan.updatedAt))}` : ''}</div>
+        </div>
+        ${stale ? `<div class="banner warn">计划已过期：${esc(staleReason)}。请重新扫描后再执行；旧计划的勾选与修正不会用于新计划。</div>` : ''}
+        ${scanning ? `<div class="banner org-result"><div class="org-scan-line"><span class="tag warn">扫描中</span> ${esc(progress && progress.text ? progress.text : (active && active.phase === 'scan' ? '正在扫描来源文件夹…' : '正在准备扫描…'))}</div>${progress && progress.pct != null ? `<div class="progress"><i style="width:${progress.pct}%"></i></div>` : ''}</div>` : ''}
+        ${executing ? `<div class="org-exec-progress"><div class="org-scan-line"><span class="tag warn">执行中</span> 已处理 ${doneN}/${items.length} 项（完成 ${num(c.done)}，部分 ${num(c.partial)}，失败 ${num(c.failed)}，跳过 ${num(c.skipped)}）</div><div class="progress"><i style="width:${execPct}%"></i></div></div>` : ''}
+        ${errText ? `<div class="banner warn">任务错误：${esc(errText)}</div>` : ''}
+        <div class="org-summary-grid">
+          <div class="org-stat"><span class="org-stat-num">${esc(items.length)}</span><span class="org-stat-label">条目</span></div>
+          <div class="org-stat"><span class="org-stat-num org-ok-text">${esc(num(c.ready))}</span><span class="org-stat-label">就绪</span></div>
+          <div class="org-stat"><span class="org-stat-num org-warn-text">${esc(num(c.needsConfirm))}</span><span class="org-stat-label">待确认</span></div>
+          <div class="org-stat"><span class="org-stat-num org-danger-text">${esc(num(c.conflicts))}</span><span class="org-stat-label">冲突</span></div>
+          <div class="org-stat"><span class="org-stat-num">${esc(num(c.excluded))}</span><span class="org-stat-label">已排除</span></div>
+          <div class="org-stat"><span class="org-stat-num org-ok-text">${esc(num(c.done))}</span><span class="org-stat-label">已完成</span></div>
+          <div class="org-stat"><span class="org-stat-num org-danger-text">${esc(num(c.failed))}</span><span class="org-stat-label">失败</span></div>
+          <div class="org-stat"><span class="org-stat-num">${esc(num(c.skipped))}</span><span class="org-stat-label">已跳过 / 未知</span></div>
+        </div>
+        <div class="org-plan-meta small muted">
+          <span>动作：${plan.items && plan.items[0] && plan.items[0].action === 'copy' ? '复制（copy）' : '移动（move）'}</span>
+          ${est.batches != null ? `<span>预计批次：${esc(num(est.batches))}</span>` : ''}
+          ${est.requests != null ? `<span>预计请求：${esc(num(est.requests))}</span>` : ''}
+          ${est.seconds != null ? `<span>预计耗时：约 ${esc(num(est.seconds))} 秒</span>` : ''}
+          ${plan.sourceFolders && plan.sourceFolders.length ? `<span>来源：${esc(plan.sourceFolders.map((s) => orgSourceLabel(s)).slice(0, 3).join('、'))}${plan.sourceFolders.length > 3 ? ` 等 ${plan.sourceFolders.length} 个` : ''}</span>` : ''}
+        </div>
+        ${orgPlanWarningsHtml(plan.warnings)}
+        ${terminal ? orgLinkageHtml(plan.linkage) : ''}
+      </section>`;
+  }
+
+  function orgResultHtml(plan) {
+    if (!plan) return '';
+    const stateName = plan.state || '';
+    const terminal = ['completed', 'failed', 'cancelled', 'interrupted', 'rate-limited'].includes(stateName);
+    if (!terminal) return '';
+    const c = plan.counts || {};
+    const num = (v) => Number(v) || 0;
+    const items = Array.isArray(plan.items) ? plan.items : [];
+    const failed = items.filter((it) => ['failed', 'unknown', 'partial'].includes(it.status));
+    const tone = stateName === 'completed' ? 'ok' : (stateName === 'failed' || stateName === 'interrupted' || stateName === 'rate-limited' ? 'danger' : 'warn');
+    const titleMap = {
+      completed: '整理完成',
+      failed: '任务失败',
+      cancelled: '任务已取消',
+      interrupted: '任务被中断',
+      'rate-limited': '触发限流，任务被中断',
+    };
+    const extra = stateName === 'rate-limited'
+      ? '可稍后在「风控与限流」中调整限流参数，等待冷却结束后重试失败项或重新扫描。'
+      : stateName === 'interrupted'
+        ? '任务可能因重启或异常中断；已完成条目不会回滚，可重试失败项。'
+        : stateName === 'failed'
+          ? '请查看错误信息与条目状态；修复后重试失败项或重新扫描。'
+          : '';
+    const errText = plan.error ? (typeof plan.error === 'string' ? plan.error : (plan.error.message || plan.error.code || '')) : '';
+    return `
+      <section class="card wide org-result-card">
+        <div class="banner ${tone === 'ok' ? 'ok' : tone === 'danger' ? 'danger' : 'warn'} org-result-banner">
+          <div class="org-result-title">${esc(titleMap[stateName] || ORG_STATE_TEXT[stateName] || stateName)}${plan.finishedAt ? ` · ${esc(orgTime(plan.finishedAt))}` : ''}</div>
+          <div class="org-result-counts">
+            <span class="tag ok">完成 ${esc(num(c.done))}</span>
+            <span class="tag warn">部分完成 ${esc(num(c.partial))}</span>
+            <span class="tag danger">失败 ${esc(num(c.failed))}</span>
+            <span class="tag plain">已跳过 ${esc(num(c.skipped))}</span>
+            <span class="tag plain">结果未知 ${esc(num(c.unknown))}</span>
+          </div>
+          ${errText ? `<div class="org-result-error">错误：${esc(errText)}</div>` : ''}
+          ${extra ? `<div class="small">${esc(extra)}</div>` : ''}
+          ${failed.length ? `<div class="org-result-actions"><button type="button" class="btn small" data-org-action="retry-failed" ${org.retryBusy ? 'disabled' : ''}>${org.retryBusy ? '重试中…' : `重试失败项（${failed.length}）`}</button></div>` : ''}
+        </div>
+        ${orgLinkageHtml(plan.linkage)}
+      </section>`;
+  }
+
+  function orgSelectionInfoText() {
+    const org = state.organize;
+    const plan = org.plan;
+    const items = plan && Array.isArray(plan.items) ? plan.items : [];
+    const selected = orgSelectedItems();
+    const pickable = items.filter(orgSelectable).length;
+    const ow = selected.filter(orgItemHasOverwrite).length;
+    const skipped = items.filter((it) => orgSelectable(it) && !org.selected.has(String(it.id))).length;
+    const conflict = items.filter((it) => it.conflict || it.status === 'conflict').length;
+    const parts = [`已选 <b>${selected.length}</b> / 可选 ${pickable}`];
+    if (ow) parts.push(`<span class="org-danger-text">其中将覆盖 ${ow} 项（执行时需二次确认）</span>`);
+    if (skipped) parts.push(`未选的 ${skipped} 项执行时会标记为「已跳过」`);
+    if (conflict) parts.push(`冲突 ${conflict} 项不可选`);
+    if (org.selectionTouched) parts.push('<span class="tag plain">已手动调整</span>');
+    return parts.join(' · ');
+  }
+
+  function orgUpdateSelUi() {
+    const org = state.organize;
+    const info = document.getElementById('orgSelInfo');
+    if (info) info.innerHTML = orgSelectionInfoText();
+    const btn = document.getElementById('orgExecBtn');
+    const plan = org.plan;
+    if (btn && plan) {
+      const st = org.status || {};
+      const active = st.activeJob || null;
+      const executable = plan.state === 'preview' && !plan.stale && !active;
+      const selected = orgSelectedItems();
+      btn.disabled = !(executable && selected.length && !org.execBusy);
+      btn.textContent = org.execBusy ? '提交中…' : `执行选中（${selected.length}）`;
+    }
+  }
+
+  function orgApplySelectionDom() {
+    const org = state.organize;
+    const tabEl = document.getElementById('orgTab');
+    if (!tabEl) return;
+    tabEl.querySelectorAll('input[data-org-select]').forEach((cb) => {
+      cb.checked = org.selected.has(String(cb.dataset.orgSelect));
+    });
+    tabEl.querySelectorAll('tr[data-org-item]').forEach((tr) => {
+      tr.classList.toggle('sel', org.selected.has(String(tr.dataset.orgItem)));
+    });
+  }
+
+  function orgToggleItem(id, checked) {
+    const org = state.organize;
+    const key = String(id);
+    const plan = org.plan;
+    const items = plan && Array.isArray(plan.items) ? plan.items : [];
+    const it = items.find((x) => String(x.id) === key);
+    if (!it || !orgSelectable(it)) {
+      orgApplySelectionDom();
+      return;
+    }
+    if (checked) org.selected.add(key);
+    else org.selected.delete(key);
+    org.selectionTouched = true;
+    orgApplySelectionDom();
+    orgUpdateSelUi();
+  }
+
+  function orgSelectAllReady() {
+    const org = state.organize;
+    const plan = org.plan;
+    if (!plan || plan.state !== 'preview' || plan.stale) {
+      toast('只有预览中且未过期的计划可以调整勾选', 'error');
+      return;
+    }
+    const items = Array.isArray(plan.items) ? plan.items : [];
+    for (const it of items) {
+      if (orgSelectable(it) && it.status === 'ready' && !orgItemHasOverwrite(it)) org.selected.add(String(it.id));
+    }
+    org.selectionTouched = true;
+    orgApplySelectionDom();
+    orgUpdateSelUi();
+  }
+
+  function orgSelectNone() {
+    const org = state.organize;
+    const plan = org.plan;
+    if (!plan || plan.state !== 'preview' || plan.stale) {
+      toast('只有预览中且未过期的计划可以调整勾选', 'error');
+      return;
+    }
+    org.selected.clear();
+    org.selectionTouched = true;
+    orgApplySelectionDom();
+    orgUpdateSelUi();
+  }
+
+  function orgItemRowHtml(it, opts) {
+    const org = state.organize;
+    const selectable = orgSelectable(it);
+    const id = String(it.id != null ? it.id : '');
+    const checked = org.selected.has(id);
+    const editable = Boolean(opts && opts.editable);
+    const canPick = selectable && editable;
+    const conflictText = orgItemConflictText(it);
+    const errText = orgItemErrorText(it);
+    const resultNote = it.result && it.result.note ? String(it.result.note) : '';
+    const ow = orgItemHasOverwrite(it);
+    const extraCount = Array.isArray(it.attachments) ? it.attachments.length : 0;
+    const overriddenAuto = Boolean(it.overridden || it.categoryOverridden || it.targetOverridden);
+    const isExcluded = it.status === 'excluded' || it.excluded === true;
+    const typeLabel = it.mediaType === 'movie' ? '电影' : (it.mediaType === 'tv' ? '剧集' : '未识别');
+    const typeTone = it.mediaType === 'movie' ? 'ok' : (it.mediaType === 'tv' ? 'plain' : 'warn');
+    const confText = ORG_CONFIDENCE_TEXT[it.confidence] || '';
+    const confTone = it.confidence === 'high' ? 'ok' : (it.confidence === 'low' ? 'danger' : 'warn');
+    const epText = orgItemEpisodeText(it);
+    const reasons = Array.isArray(it.reasons) && it.reasons.length ? it.reasons.map((r) => String(r)).join('；') : '';
+    const catText = it.category || (it.extra ? '（额外/花絮）' : '');
+    const dirText = it.targetDirPath || '';
+    const nameText = it.targetName || '';
+    const rowCls = [
+      'org-item-row',
+      checked ? 'sel' : '',
+      conflictText || it.status === 'conflict' ? 'has-conflict' : '',
+      ow ? 'has-overwrite' : '',
+      isExcluded ? 'is-excluded' : '',
+      ['failed', 'unknown', 'partial'].includes(it.status) ? 'is-failed' : '',
+    ].filter(Boolean).join(' ');
+    return `
+      <tr class="${rowCls}" data-org-item="${esc(id)}">
+        <td class="org-col-check">
+          ${selectable
+            ? `<input type="checkbox" data-org-select="${esc(id)}" ${checked ? 'checked' : ''} ${canPick ? '' : 'disabled'} aria-label="选择条目">`
+            : `<span class="org-lock" title="${esc(isExcluded ? '已排除，不参与执行；可点「恢复自动」撤销' : '冲突条目不可选择；请先修正目标位置或排除')}">${isExcluded ? '🚫' : '⛔'}</span>`}
+        </td>
+        <td class="org-col-src">
+          <div class="org-src-name" title="${esc(it.sourceName || '')}">${esc(it.sourceName || '（无文件名）')}</div>
+          <div class="small muted" title="${esc(it.sourceRelPath || '')}">${esc(it.sourceRelPath || '')}</div>
+          <div class="org-item-tags">
+            ${it.fileExt ? `<span class="tag plain">${esc(it.fileExt)}</span>` : ''}
+            ${it.size != null ? `<span class="small muted">${esc((Number(it.size) / (1024 * 1024)).toFixed(1))} MB</span>` : ''}
+            ${extraCount ? `<span class="tag plain" title="会一并处理同目录的附件/字幕">附件 ${esc(extraCount)}</span>` : ''}
+          </div>
+        </td>
+        <td class="org-col-recognize">
+          <div class="org-rec-title">${esc(it.title || '（未识别标题）')}${it.year ? ` <span class="org-rec-year">(${esc(it.year)})</span>` : ''}</div>
+          <div class="org-item-tags">
+            <span class="tag ${typeTone}">${esc(typeLabel)}</span>
+            ${epText ? `<span class="tag plain">${esc(epText)}</span>` : ''}
+            ${it.extra ? '<span class="tag warn">额外/花絮</span>' : ''}
+            ${confText ? `<span class="tag ${confTone}" title="${esc(reasons || '识别置信度')}">置信度：${esc(confText)}</span>` : ''}
+            ${it.tmdbId ? `<span class="tag plain" title="TMDB ID">TMDB ${esc(it.tmdbId)}</span>` : ''}
+          </div>
+          ${reasons ? `<div class="small muted org-why" title="${esc(reasons)}">${esc(reasons)}</div>` : ''}
+        </td>
+        <td class="org-col-category">
+          ${catText ? `<span class="org-cat-text">${esc(catText)}</span>` : '<span class="muted">—</span>'}
+          ${it.categoryOverridden ? '<div><span class="tag warn">手动</span></div>' : ''}
+        </td>
+        <td class="org-col-target">
+          <div class="mono org-target-dir" title="${esc(dirText)}">${esc(dirText || '—')}</div>
+          <div class="mono org-target-name" title="${esc(nameText)}">${esc(nameText || '—')}</div>
+          <div class="org-item-tags">
+            ${it.targetOverridden ? '<span class="tag warn">手动目标</span>' : ''}
+            ${ow ? '<span class="tag danger" title="执行时会覆盖目标位置已存在的同名文件，旧文件进入回收站">将覆盖</span>' : ''}
+            ${it.action === 'copy' ? '<span class="tag plain">复制</span>' : ''}
+          </div>
+        </td>
+        <td class="org-col-status">
+          ${orgItemStatusTag(it.status)}
+          ${conflictText ? `<div class="small org-danger-text org-conflict-text">⚠ ${esc(conflictText)}</div>` : ''}
+          ${ow && it.status !== 'excluded' ? '<div class="small org-danger-text">覆盖旧文件（进回收站）</div>' : ''}
+          ${errText ? `<div class="small org-danger-text">${esc(errText)}</div>` : ''}
+          ${resultNote && !errText ? `<div class="small muted">${esc(resultNote)}</div>` : ''}
+        </td>
+        <td class="org-col-ops">
+          ${editable ? `<button type="button" class="btn small" data-org-edit="${esc(id)}">修正</button>` : ''}
+          ${editable && !isExcluded ? `<button type="button" class="btn small ghost" data-org-exclude="${esc(id)}" title="排除该条目，不参与整理">排除</button>` : ''}
+          ${editable && (isExcluded || overriddenAuto) ? `<button type="button" class="btn small ghost" data-org-restore="${esc(id)}" title="丢弃手动修正与排除，恢复自动识别/路径">恢复自动</button>` : ''}
+          ${!editable && !selectable ? '' : ''}
+        </td>
+      </tr>`;
+  }
+
+  function orgPreviewHtml() {
+    const org = state.organize;
+    const st = org.status || {};
+    const plan = org.plan;
+    const active = st.activeJob || null;
+    const scanning = orgScanningNow();
+    const deps = st.dependencies || {};
+    const blocked = deps.loggedIn === false;
+    const items = plan && Array.isArray(plan.items) ? plan.items : [];
+    const executable = Boolean(plan && plan.state === 'preview' && !plan.stale && !active);
+    const editing = Boolean(plan && plan.state === 'preview' && !plan.stale && !active);
+    const selected = orgSelectedItems();
+    const selectedOverwrite = selected.filter(orgItemHasOverwrite).length;
+    const failedCount = items.filter((it) => ['failed', 'unknown', 'partial'].includes(it.status)).length;
+    const stateName = plan ? plan.state || '' : '';
+    const terminal = ['completed', 'failed', 'cancelled', 'interrupted', 'rate-limited'].includes(stateName);
+    const activeOther = Boolean(active && !['queued', 'scanning'].includes(active.state));
+    const progress = orgScanProgressInfo();
+    const canScan = !scanning && !active && !org.scanBusy;
+    let hint = '';
+    if (!plan && !scanning) hint = '还没有扫描计划：点击「重新扫描」检查来源文件夹并生成整理预览，扫描不会改动网盘文件。';
+    else if (scanning) hint = '正在扫描来源文件夹并识别视频，完成后会自动显示条目；可随时取消扫描。';
+    else if (plan && plan.stale) hint = '当前计划已过期（设置、分类策略或来源发生变化），请重新扫描后再勾选执行。';
+    else if (activeOther) hint = stateName === 'executing' || stateName === 'running' ? '任务正在执行：可在顶部控制台暂停 / 继续 / 取消；执行过程中不要关闭页面。' : '任务已暂停：可在顶部控制台继续或取消；暂停期间不能修改条目。';
+    else if (terminal) hint = '本次任务已结束：已完成条目不会回滚；失败/部分完成/结果未知的条目可重试，或重新扫描来源继续整理。';
+    else if (plan && plan.state === 'preview') hint = '预览已生成：默认只勾选「就绪、无覆盖、无冲突」的条目；可逐条修正分类/目标/排除，确认后执行选中项。';
+    return `
+      <div class="org-preview">
+        <div class="org-preview-top">
+          <div class="org-preview-actions">
+            <button type="button" class="btn primary" data-org-action="scan" ${canScan ? '' : 'disabled'}>${scanning ? '扫描中…' : (plan ? '重新扫描' : '开始扫描')}</button>
+            ${scanning ? '<button type="button" class="btn danger" data-org-action="cancel-job">取消扫描</button>' : ''}
+            <label class="check-inline org-inline-check" title="勾选后忽略本地索引缓存，重新列举来源目录（更慢但更准确）"><input type="checkbox" id="orgRefreshSources" ${org.refreshSources ? 'checked' : ''} ${scanning ? 'disabled' : ''}> 忽略本地索引缓存，重新扫描来源目录</label>
+          </div>
+          <div class="small muted">扫描只读取目录与文件名（必要时联网 TMDB 识别），不会改动网盘文件；执行前可逐条人工修正。</div>
+        </div>
+        ${blocked ? `<div class="banner warn">115 网盘未登录或登录已过期：扫描、执行与目录浏览不可用，请先登录 115 网盘。</div>` : ''}
+        ${org.scanBusy ? '<div class="banner org-result"><span class="tag warn">提交中</span> 正在启动扫描任务…</div>' : ''}
+        ${org.actionError ? `<div class="banner warn">操作失败：${esc(org.actionError)}</div>` : ''}
+        ${org.planError && !org.actionError ? `<div class="banner warn">计划加载失败：${esc(org.planError)} <button type="button" class="btn small" data-org-action="reload">重试</button></div>` : ''}
+        ${plan ? orgPlanSummaryHtml(plan) : ''}
+        ${hint ? `<div class="banner ${scanning || activeOther || (plan && plan.stale) ? 'warn' : 'org-result'} org-preview-hint">${esc(hint)}</div>` : ''}
+        ${plan && !scanning ? orgResultHtml(plan) : ''}
+        ${plan && (executable || activeOther || terminal) ? `
+          <div class="org-execbar" id="orgExecBar">
+            <div class="org-execbar-info" id="orgSelInfo">${orgSelectionInfoText()}</div>
+            <div class="org-execbar-btns">
+              <button type="button" class="btn small" data-org-action="select-ready" ${executable ? '' : 'disabled'}>全选就绪</button>
+              <button type="button" class="btn small" data-org-action="select-none" ${executable ? '' : 'disabled'}>全不选</button>
+              <button type="button" class="btn primary" id="orgExecBtn" data-org-action="execute" ${executable && selected.length && !org.execBusy ? '' : 'disabled'}>${org.execBusy ? '提交中…' : `执行选中（${selected.length}）`}</button>
+              ${failedCount ? `<button type="button" class="btn" data-org-action="retry-failed" ${org.retryBusy || activeOther || scanning ? 'disabled' : ''}>${org.retryBusy ? '重试中…' : `重试失败项（${failedCount}）`}</button>` : ''}
+            </div>
+          </div>` : ''}
+        ${items.length ? `
+          <section class="card wide org-items-card">
+            <div class="org-items-head">
+              <div>
+                <h3>条目列表（${items.length}）</h3>
+                <div class="small muted">${editing ? '修正只影响当前计划；修改分类/目标目录/文件名后按当前勾选执行。' : (terminal ? '任务已结束，条目仅供查看；可重试失败项或重新扫描。' : '条目列表随扫描/执行进度自动更新。')}</div>
+              </div>
+              ${items.length > 40 ? `<div class="small muted">共 ${items.length} 条，已全部显示</div>` : ''}
+            </div>
+            <div class="org-items-scroll">
+              <table class="org-items-table">
+                <thead><tr>
+                  <th class="org-col-check">选</th>
+                  <th>源文件</th>
+                  <th>识别信息</th>
+                  <th>分类</th>
+                  <th>目标位置</th>
+                  <th>状态 / 冲突</th>
+                  <th>操作</th>
+                </tr></thead>
+                <tbody>${items.map((it) => orgItemRowHtml(it, { editable: editing })).join('')}</tbody>
+              </table>
+            </div>
+          </section>` : (scanning ? '' : (plan && !terminal && plan.state === 'preview' ? '<div class="empty"><p>扫描完成，但没有找到符合条件的视频文件。</p><p class="small muted">请检查来源文件夹、扩展名、最小大小、排除词与最大视频数等过滤设置。</p></div>' : ''))}
+      </div>`;
+  }
+
+  // ============================================================ 影视整理 · 历史
+
+  function orgHistoryRowHtml(e) {
+    if (!e) return '';
+    const jobId = String(e.jobId != null ? e.jobId : '');
+    const c = e.counts || {};
+    const stateName = e.state || '';
+    const num = (v) => Number(v) || 0;
+    const sources = Array.isArray(e.sources) ? e.sources.map((s) => orgSourceLabel(s)).filter(Boolean) : [];
+    const errText = e.error ? (typeof e.error === 'string' ? e.error : (e.error.message || e.error.code || '')) : '';
+    return `
+      <div class="org-history-row">
+        <div class="org-history-main">
+          <div class="org-history-tags">
+            <span class="tag ${orgToneForState(stateName)}">${esc(ORG_STATE_TEXT[stateName] || stateName || '—')}</span>
+            <span class="tag ${e.auto ? 'warn' : 'plain'}">${e.auto ? '自动整理' : '手动扫描'}</span>
+            ${e.stale ? '<span class="tag danger">已过期</span>' : ''}
+            <span class="mono small org-history-id">${esc(jobId)}</span>
+          </div>
+          <div class="org-history-meta small muted">
+            <span>时间：${esc(orgTime(e.createdAt))}${e.finishedAt ? ` → ${esc(orgTime(e.finishedAt))}` : ''}</span>
+            ${sources.length ? `<span>来源：${esc(sources.slice(0, 3).join('、'))}${sources.length > 3 ? ` 等 ${sources.length} 个` : ''}</span>` : ''}
+          </div>
+          <div class="org-history-counts">
+            <span class="tag plain">条目 ${esc(num(c.videos))}</span>
+            <span class="tag ok">完成 ${esc(num(c.done))}</span>
+            ${num(c.partial) ? `<span class="tag warn">部分 ${esc(num(c.partial))}</span>` : ''}
+            ${num(c.failed) ? `<span class="tag danger">失败 ${esc(num(c.failed))}</span>` : ''}
+            ${num(c.skipped) ? `<span class="tag plain">跳过 ${esc(num(c.skipped))}</span>` : ''}
+            ${num(c.conflicts) ? `<span class="tag danger">冲突 ${esc(num(c.conflicts))}</span>` : ''}
+            ${num(c.unknown) ? `<span class="tag warn">未知 ${esc(num(c.unknown))}</span>` : ''}
+          </div>
+          ${errText ? `<div class="small org-danger-text">错误：${esc(errText)}</div>` : ''}
+        </div>
+        <div class="org-history-btns">
+          <button type="button" class="btn small" data-org-action="history-detail" data-job="${esc(jobId)}">查看详情</button>
+        </div>
+      </div>`;
+  }
+
+  function orgHistoryHtml() {
+    const org = state.organize;
+    const h = org.history || {};
+    const items = Array.isArray(h.items) ? h.items : [];
+    return `
+      <div class="org-history">
+        <div class="org-history-top">
+          <div class="small muted">历史记录包含手动扫描与自动整理任务；点击「查看详情」查看条目明细与联动状态（索引 / STRM / 媒体反代缓存）。</div>
+          <button type="button" class="btn small" data-org-action="history-reload" ${h.loading ? 'disabled' : ''}>${h.loading ? '刷新中…' : '刷新历史'}</button>
+        </div>
+        ${h.error ? `<div class="banner warn">加载历史失败：${esc(h.error)} <button type="button" class="btn small" data-org-action="history-reload">重试</button></div>` : ''}
+        ${!h.loaded && h.loading ? '<div class="loading">正在加载历史记录…</div>' : ''}
+        ${h.loaded && !items.length && !h.error ? `<div class="empty"><p>还没有历史记录。</p><p class="small muted">在「扫描预览」中执行一次整理，或开启自动整理后，任务记录会显示在这里。</p></div>` : ''}
+        ${items.length ? `<div class="org-history-list">${items.map((e) => orgHistoryRowHtml(e)).join('')}</div>` : ''}
+      </div>`;
+  }
+
+  function orgHistoryItemRow(it) {
+    if (!it) return '';
+    const conflictText = orgItemConflictText(it);
+    const errText = orgItemErrorText(it);
+    const resultNote = it.result && it.result.note ? String(it.result.note) : '';
+    const target = `${it.targetDirPath || '?'}/${it.targetName || '?'}`;
+    const epText = orgItemEpisodeText(it);
+    return `
+      <tr>
+        <td>
+          <div class="org-src-name">${esc(it.sourceName || '')}</div>
+          <div class="small muted">${esc(it.sourceRelPath || '')}</div>
+        </td>
+        <td>
+          <div>${esc(it.title || '—')}${it.year ? ` (${esc(it.year)})` : ''}</div>
+          <div class="small muted">${esc(epText || '')}</div>
+        </td>
+        <td class="mono small">${esc(target)}</td>
+        <td>
+          ${orgItemStatusTag(it.status)}
+          ${conflictText ? `<div class="small org-danger-text">${esc(conflictText)}</div>` : ''}
+          ${errText ? `<div class="small org-danger-text">${esc(errText)}</div>` : ''}
+          ${resultNote ? `<div class="small muted">${esc(resultNote)}</div>` : ''}
+        </td>
+      </tr>`;
+  }
+
+  function orgHistoryDetailHtml(plan, loading, error) {
+    const org = state.organize;
+    if (loading) return '<div class="loading">正在加载任务详情…</div>';
+    if (error) return `<div class="banner warn">加载详情失败：${esc(error)}</div>`;
+    if (!plan) return '<div class="empty">没有可显示的详情</div>';
+    const items = Array.isArray(plan.items) ? plan.items : [];
+    const c = plan.counts || {};
+    const num = (v) => Number(v) || 0;
+    const stateName = plan.state || '';
+    const failed = items.filter((it) => ['failed', 'unknown', 'partial'].includes(it.status));
+    const errText = plan.error ? (typeof plan.error === 'string' ? plan.error : (plan.error.message || plan.error.code || '')) : '';
+    const stateHint = stateName === 'paused' || stateName === 'paused-by-throttle' ? `<div class="banner warn">该任务当前处于「${esc(ORG_STATE_TEXT[stateName] || stateName)}」状态，可在「扫描预览」顶部控制台继续或取消。</div>` : '';
+    return `
+      <div class="org-detail">
+        <div class="org-plan-tags">
+          <span class="tag ${orgToneForState(stateName)}">${esc(ORG_STATE_TEXT[stateName] || stateName || '—')}</span>
+          <span class="tag ${plan.auto ? 'warn' : 'plain'}">${plan.auto ? '自动整理' : '手动扫描'}</span>
+          ${plan.stale ? '<span class="tag danger">已过期</span>' : ''}
+          <span class="mono small">${esc(plan.jobId || '')}</span>
+        </div>
+        <div class="org-detail-meta small muted">
+          创建：${esc(orgTime(plan.createdAt))}${plan.finishedAt ? ` · 结束：${esc(orgTime(plan.finishedAt))}` : ''}${plan.updatedAt ? ` · 更新：${esc(orgTime(plan.updatedAt))}` : ''}
+        </div>
+        ${stateHint}
+        <div class="org-history-counts org-detail-counts">
+          <span class="tag plain">条目 ${esc(num(c.videos))}</span>
+          <span class="tag ok">完成 ${esc(num(c.done))}</span>
+          ${num(c.partial) ? `<span class="tag warn">部分 ${esc(num(c.partial))}</span>` : ''}
+          ${num(c.failed) ? `<span class="tag danger">失败 ${esc(num(c.failed))}</span>` : ''}
+          ${num(c.skipped) ? `<span class="tag plain">跳过 ${esc(num(c.skipped))}</span>` : ''}
+          ${num(c.conflicts) ? `<span class="tag danger">冲突 ${esc(num(c.conflicts))}</span>` : ''}
+          ${num(c.unknown) ? `<span class="tag warn">未知 ${esc(num(c.unknown))}</span>` : ''}
+        </div>
+        ${errText ? `<div class="banner warn">任务错误：${esc(errText)}</div>` : ''}
+        ${orgLinkageHtml(plan.linkage)}
+        ${orgPlanWarningsHtml(plan.warnings)}
+        ${failed.length ? `<div class="banner warn">有 ${failed.length} 项失败 / 部分完成 / 结果未知，可重试失败项（仅重试未完成部分，已完成条目不会重复执行）。<button type="button" class="btn small" data-org-action="history-retry" data-job="${esc(plan.jobId || '')}" ${org.retryBusy ? 'disabled' : ''}>${org.retryBusy ? '重试中…' : '重试失败项'}</button></div>` : ''}
+        ${items.length ? `
+          <div class="org-items-scroll">
+            <table class="org-items-table org-items-table-compact">
+              <thead><tr><th>源文件</th><th>识别信息</th><th>目标位置</th><th>状态 / 结果</th></tr></thead>
+              <tbody>${items.map((it) => orgHistoryItemRow(it)).join('')}</tbody>
+            </table>
+          </div>` : '<div class="small muted">该记录没有保存条目明细（仅保存了摘要）；可在任务仍为当前计划时到「扫描预览」查看。</div>'}
+      </div>`;
+  }
+
+  async function orgOpenHistoryDetail(jobId) {
+    const org = state.organize;
+    const h = org.history;
+    const id = String(jobId || '');
+    if (!id) return;
+    h.detailId = id;
+    h.detail = null;
+    h.detailError = '';
+    h.detailLoading = true;
+    const box = openModal(`
+      <header><h2>任务详情 <span class="mono small">${esc(id)}</span></h2><button type="button" class="btn ghost" data-close>✕</button></header>
+      <div class="body org-detail-body" id="orgHistoryDetailBody"><div class="loading">正在加载任务详情…</div></div>
+      <footer>
+        <button type="button" class="btn" data-close>关闭</button>
+      </footer>`);
+    if (box) box.classList.add('wide');
+    modalOnClose = () => {
+      if (state.organize && state.organize.history) {
+        state.organize.history.detailId = '';
+        state.organize.history.detail = null;
+        state.organize.history.detailLoading = false;
+        state.organize.history.detailError = '';
+      }
+    };
+    try {
+      const data = await api(`/api/organize/history/${enc(id)}`);
+      if (!state.organize || !state.organize.history || state.organize.history.detailId !== id) return;
+      const plan = data && data.plan ? data.plan : data;
+      h.detail = plan && typeof plan === 'object' ? plan : null;
+    } catch (err) {
+      if (!state.organize || !state.organize.history || state.organize.history.detailId !== id) return;
+      if (err && err.needLogin) { h.detailLoading = false; closeModal(null); showLogin(); return; }
+      h.detailError = orgErrorText(err);
+    }
+    h.detailLoading = false;
+    const body = document.getElementById('orgHistoryDetailBody');
+    if (body) body.innerHTML = orgHistoryDetailHtml(h.detail, false, h.detailError);
+    if (h.detail && Array.isArray(h.detail.items)) {
+      const failed = h.detail.items.filter((it) => ['failed', 'unknown', 'partial'].includes(it.status));
+      if (failed.length) {
+        const foot = document.querySelector('#modalBox footer');
+        if (foot) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn primary';
+          btn.dataset.orgAction = 'history-retry';
+          btn.dataset.job = id;
+          btn.disabled = Boolean(org.retryBusy);
+          btn.textContent = org.retryBusy ? '重试中…' : `重试失败项（${failed.length}）`;
+          foot.insertBefore(btn, foot.firstChild);
+        }
+      }
+    }
+  }
+
+  async function orgLoadHistory() {
+    const org = state.organize;
+    if (!org.history || typeof org.history !== 'object') {
+      org.history = { loaded: false, loading: false, error: '', items: [], detailId: '', detail: null, detailLoading: false, detailError: '' };
+    }
+    const h = org.history;
+    if (h.loading) return;
+    h.loading = true;
+    h.error = '';
+    if (state.view === 'organize' && org.tab === 'history') renderOrganize();
+    try {
+      const data = await api('/api/organize/history?limit=50');
+      const list = data && Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+      h.items = list;
+      h.loaded = true;
+      h.error = '';
+    } catch (err) {
+      if (err && err.needLogin) {
+        h.loading = false;
+        h.loaded = true;
+        showLogin();
+        return;
+      }
+      h.error = orgErrorText(err);
+      h.loaded = true;
+    }
+    h.loading = false;
+    if (state.view === 'organize' && org.tab === 'history') renderOrganize();
+  }
+
+  // ============================================================ 影视整理 · 行内修正
+
+  function orgEditShowError(msg) {
+    const el = document.getElementById('orgEditError');
+    if (!el) { toast(msg, 'error'); return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="banner warn">${esc(msg)}</div>`;
+  }
+
+  function openOrgItemEditor(itemId) {
+    const org = state.organize;
+    const plan = org.plan;
+    if (!plan || plan.state !== 'preview' || plan.stale) {
+      toast('只有预览中且未过期的计划可以修正；请重新扫描后再试', 'error');
+      return;
+    }
+    if (org.status && org.status.activeJob) {
+      toast('任务运行中，暂不能修改条目；请等待结束或先取消任务', 'error');
+      return;
+    }
+    const items = Array.isArray(plan.items) ? plan.items : [];
+    const it = items.find((x) => String(x.id) === String(itemId));
+    if (!it) { toast('条目不存在或计划已更新，请刷新后重试', 'error'); return; }
+    const dirSet = [];
+    for (const x of items) {
+      const d = String(x.targetDirPath || '').trim();
+      if (d && !dirSet.includes(d)) dirSet.push(d);
+    }
+    const planTarget = (plan && plan.targetRoot) || orgDefaultTargetDraft(org.settings);
+    const targetBase = planTarget && planTarget.path && planTarget.path !== '/' ? String(planTarget.path).replace(/\/+$/, '') : '';
+    for (const d of [`${targetBase}/电影`, `${targetBase}/电视剧`]) if (!dirSet.includes(d)) dirSet.push(d);
+    const catSet = [];
+    let cats = {};
+    try {
+      cats = orgCategoryNames((org.strategy && org.strategy.categories) || {});
+    } catch (err) { cats = { movie: [], tv: [] }; }
+    for (const c of (cats.movie || [])) if (c && !catSet.includes(String(c))) catSet.push(String(c));
+    for (const c of (cats.tv || [])) if (c && !catSet.includes(String(c))) catSet.push(String(c));
+    if (it.category && !catSet.includes(String(it.category))) catSet.push(String(it.category));
+    const catOpts = catSet.map((c) => `<option value="${esc(c)}"></option>`).join('');
+    const dirOpts = dirSet.map((d) => `<option value="${esc(d)}"></option>`).join('');
+    const mediaType = it.mediaType === 'tv' ? 'tv' : (it.mediaType === 'movie' ? 'movie' : '');
+    const conflictText = orgItemConflictText(it);
+    org.editingId = String(it.id);
+    const box = openModal(`
+      <header><h2>修正条目 <span class="mono small">${esc(it.sourceName || '')}</span></h2><button type="button" class="btn ghost" data-close>✕</button></header>
+      <div class="body org-edit-body">
+        <div class="org-edit-src small muted">源文件：${esc(it.sourceRelPath || it.sourceName || '')}${it.sourceName ? ` · 文件名：${esc(it.sourceName)}` : ''}</div>
+        ${it.conflict ? `<div class="banner warn">当前冲突：${esc(conflictText)}（修正目标目录/文件名或排除后自动重新检查）</div>` : ''}
+        <div class="org-edit-grid">
+          <div class="field">
+            <label for="orgEditCategory">分类（留空表示不分类）</label>
+            <input id="orgEditCategory" list="orgEditCategoryList" value="${esc(it.category || '')}" placeholder="如：动作 / 喜剧 / 悬疑">
+            <datalist id="orgEditCategoryList">${catOpts}</datalist>
+            <div class="hint">分类作为目标目录的子目录（启用分类时）；可填策略里没有的自定义分类。</div>
+          </div>
+          <div class="field">
+            <label for="orgEditTargetDir">目标目录（必须在整理目标下的 /电影 或 /电视剧 开头）</label>
+            <input id="orgEditTargetDir" list="orgEditDirList" value="${esc(it.targetDirPath || '')}" placeholder="${esc(`${targetBase}/电影`)}">
+            <datalist id="orgEditDirList">${dirOpts}</datalist>
+            <div class="hint">修改分类不会自动重算目标目录，请按需同步修改；目录不存在时执行会自动创建。</div>
+          </div>
+          <div class="field">
+            <label for="orgEditTargetName">目标文件名（不含目录；可不带扩展名）</label>
+            <input id="orgEditTargetName" value="${esc(it.targetName || '')}" placeholder="文件名.ext">
+            <div class="hint">不能包含 \\ / : * ? " &lt; &gt; |；不带扩展名时自动补上源文件扩展名。</div>
+          </div>
+        </div>
+        <div class="org-edit-grid org-edit-grid-2">
+          <div class="field"><label for="orgEditTitle">标题</label><input id="orgEditTitle" value="${esc(it.title || '')}" placeholder="识别标题"></div>
+          <div class="field"><label for="orgEditYear">年份</label><input id="orgEditYear" type="number" min="1900" max="2100" step="1" value="${esc(it.year != null && it.year !== '' ? it.year : '')}" placeholder="如 2024"></div>
+          <div class="field">
+            <label for="orgEditMediaType">媒体类型</label>
+            <select id="orgEditMediaType">
+              <option value="movie" ${mediaType === 'movie' ? 'selected' : ''}>电影（/电影）</option>
+              <option value="tv" ${mediaType === 'tv' ? 'selected' : ''}>剧集（/电视剧）</option>
+            </select>
+          </div>
+          <div class="field"><label for="orgEditSeason">季</label><input id="orgEditSeason" type="number" min="0" step="1" value="${esc(it.season != null && it.season !== '' ? it.season : '')}" placeholder="如 1"></div>
+          <div class="field"><label for="orgEditEpisode">集</label><input id="orgEditEpisode" type="number" min="0" step="1" value="${esc(it.episode != null && it.episode !== '' ? it.episode : '')}" placeholder="如 3"></div>
+          <div class="field"><label for="orgEditEpisodeEnd">结束集（多集合并，可空）</label><input id="orgEditEpisodeEnd" type="number" min="0" step="1" value="${esc(it.episodeEnd != null && it.episodeEnd !== '' ? it.episodeEnd : '')}" placeholder="如 4"></div>
+        </div>
+        <label class="check-inline org-check"><input type="checkbox" id="orgEditExcluded" ${it.status === 'excluded' || it.excluded === true ? 'checked' : ''}> 排除此条目（不整理、不移动；执行时不会包含它，可随时「恢复自动」撤销）</label>
+        <div class="hint">只提交改动过的字段；「恢复自动」会丢弃该条目的所有手动修正与排除，按当前分类策略 + 命名模板重新计算目标位置。</div>
+        <div id="orgEditError" hidden></div>
+      </div>
+      <footer>
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="button" class="btn" id="orgEditRestore">恢复自动</button>
+        <button type="button" class="btn primary" id="orgEditSave">保存修正</button>
+      </footer>`);
+    if (box) box.classList.add('wide');
+    modalOnClose = () => {
+      if (state.organize) state.organize.editingId = '';
+      if (state.view === 'organize') orgRefreshPreview();
+    };
+    const saveBtn = document.getElementById('orgEditSave');
+    if (saveBtn) saveBtn.addEventListener('click', () => { orgSaveItemEdit(String(it.id)); });
+    const restoreBtn = document.getElementById('orgEditRestore');
+    if (restoreBtn) restoreBtn.addEventListener('click', () => { orgRestoreItem(String(it.id), true); });
+  }
+
+  function orgReadEditPatch(it) {
+    const val = (id) => {
+      const el = document.getElementById(id);
+      return el ? String(el.value == null ? '' : el.value).trim() : '';
+    };
+    const patch = {};
+    const category = val('orgEditCategory');
+    if (category !== String(it.category || '')) patch.category = category;
+    const targetDir = val('orgEditTargetDir');
+    if (targetDir !== String(it.targetDirPath || '')) patch.targetDirPath = targetDir;
+    const targetName = val('orgEditTargetName');
+    if (targetName !== String(it.targetName || '')) patch.targetName = targetName;
+    const title = val('orgEditTitle');
+    if (title !== String(it.title || '')) {
+      if (!title) return { error: '标题不能为空；如不想整理该条目请勾选「排除此条目」' };
+      patch.title = title;
+    }
+    const yearRaw = val('orgEditYear');
+    const yearOld = it.year != null && it.year !== '' ? String(it.year) : '';
+    if (yearRaw !== yearOld) {
+      if (yearRaw && !/^\d{4}$/.test(yearRaw)) return { error: '年份必须是 4 位数字（或留空）' };
+      patch.year = yearRaw ? Number(yearRaw) : null;
+    }
+    const mtype = val('orgEditMediaType');
+    const mtypeOld = it.mediaType === 'tv' ? 'tv' : (it.mediaType === 'movie' ? 'movie' : '');
+    if (mtype && mtype !== mtypeOld) patch.mediaType = mtype;
+    const seasonRaw = val('orgEditSeason');
+    const seasonOld = it.season != null && it.season !== '' ? String(it.season) : '';
+    if (seasonRaw !== seasonOld) {
+      if (seasonRaw && !/^\d+$/.test(seasonRaw)) return { error: '季必须是不小于 0 的整数（或留空）' };
+      patch.season = seasonRaw ? Number(seasonRaw) : null;
+    }
+    const epRaw = val('orgEditEpisode');
+    const epOld = it.episode != null && it.episode !== '' ? String(it.episode) : '';
+    if (epRaw !== epOld) {
+      if (epRaw && !/^\d+$/.test(epRaw)) return { error: '集必须是不小于 0 的整数（或留空）' };
+      patch.episode = epRaw ? Number(epRaw) : null;
+    }
+    const epEndRaw = val('orgEditEpisodeEnd');
+    const epEndOld = it.episodeEnd != null && it.episodeEnd !== '' ? String(it.episodeEnd) : '';
+    if (epEndRaw !== epEndOld) {
+      if (epEndRaw && !/^\d+$/.test(epEndRaw)) return { error: '结束集必须是不小于 0 的整数（或留空）' };
+      patch.episodeEnd = epEndRaw ? Number(epEndRaw) : null;
+    }
+    const exEl = document.getElementById('orgEditExcluded');
+    const excluded = Boolean(exEl && exEl.checked);
+    const exOld = it.status === 'excluded' || it.excluded === true;
+    if (excluded !== exOld) patch.excluded = excluded;
+    return { patch };
+  }
+
+  async function orgOverrideItem(itemId, payload, okMsg) {
+    const org = state.organize;
+    const plan = org.plan;
+    if (!plan || plan.state !== 'preview' || plan.stale) {
+      toast('只有预览中且未过期的计划可以修正，请重新扫描', 'error');
+      return false;
+    }
+    if (org.overrideBusy) return false;
+    org.overrideBusy = true;
+    org.actionError = '';
+    try {
+      const data = await api(`/api/organize/plan/${enc(plan.jobId)}/override`, { method: 'POST', body: Object.assign({ itemIds: [String(itemId)] }, payload) });
+      const updated = data && data.plan ? data.plan : null;
+      org.overrideBusy = false;
+      if (updated) {
+        const sig = `${updated.jobId}|${updated.state || ''}|${updated.updatedAt || 0}|${(updated.progress && updated.progress.done) || 0}`;
+        orgApplyPlan(updated, sig);
+      }
+      if (state.view === 'organize') orgRefreshPreview();
+      if (okMsg) toast(okMsg, 'ok');
+      return true;
+    } catch (err) {
+      org.overrideBusy = false;
+      if (err && err.needLogin) { showLogin(); return false; }
+      const msg = orgErrorText(err);
+      org.actionError = msg;
+      toast(`修正失败：${msg}`, 'error');
+      if (state.view === 'organize') orgRefreshPreview();
+      if (err && ['plan_stale', 'invalid_state', 'not_found'].includes(String(err.code || ''))) {
+        org.planSig = '';
+        loadOrganize();
+      }
+      return false;
+    }
+  }
+
+  function orgExcludeItem(itemId) {
+    return orgOverrideItem(itemId, { patch: { excluded: true } }, '已排除该条目（执行时不会包含；可点「恢复自动」撤销）');
+  }
+
+  function orgRestoreItem(itemId, fromModal) {
+    const org = state.organize;
+    if (fromModal) {
+      const plan = org.plan;
+      const it = plan && Array.isArray(plan.items) ? plan.items.find((x) => String(x.id) === String(itemId)) : null;
+      if (!it) { closeModal(null); toast('条目不存在或计划已更新', 'error'); return; }
+    }
+    return orgOverrideItem(itemId, { restoreAuto: true }, '已恢复自动识别与目标路径');
+  }
+
+  async function orgSaveItemEdit(itemId) {
+    const org = state.organize;
+    const plan = org.plan;
+    if (!plan || plan.state !== 'preview' || plan.stale) {
+      orgEditShowError('只有预览中且未过期的计划可以修正，请关闭后重新扫描');
+      return;
+    }
+    if (org.overrideBusy) return;
+    const it = Array.isArray(plan.items) ? plan.items.find((x) => String(x.id) === String(itemId)) : null;
+    if (!it) { closeModal(null); toast('条目不存在或计划已更新，请刷新后重试', 'error'); return; }
+    const parsed = orgReadEditPatch(it);
+    if (parsed.error) { orgEditShowError(parsed.error); return; }
+    const patch = parsed.patch || {};
+    if (!Object.keys(patch).length) { toast('没有修改任何字段', 'ok'); closeModal(null); return; }
+    org.overrideBusy = true;
+    const errEl = document.getElementById('orgEditError');
+    if (errEl) { errEl.hidden = true; errEl.innerHTML = ''; }
+    const saveBtn = document.getElementById('orgEditSave');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
+    try {
+      const data = await api(`/api/organize/plan/${enc(plan.jobId)}/override`, { method: 'POST', body: { itemIds: [String(itemId)], patch } });
+      const updated = data && data.plan ? data.plan : null;
+      org.overrideBusy = false;
+      if (updated) {
+        const sig = `${updated.jobId}|${updated.state || ''}|${updated.updatedAt || 0}|${(updated.progress && updated.progress.done) || 0}`;
+        orgApplyPlan(updated, sig);
+      }
+      org.editingId = '';
+      closeModal(null);
+      if (state.view === 'organize') {
+        org.actionError = '';
+        toast('已保存修正', 'ok');
+        orgRefreshPreview();
+        if (state.organize.planStale || (state.organize.plan && state.organize.plan.stale)) loadOrganize();
+      }
+    } catch (err) {
+      org.overrideBusy = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '保存修正'; }
+      if (err && err.needLogin) { org.editingId = ''; closeModal(null); showLogin(); return; }
+      const msg = orgErrorText(err);
+      orgEditShowError(msg);
+      if (err && ['plan_stale', 'invalid_state', 'not_found'].includes(String(err.code || ''))) {
+        org.planSig = '';
+        loadOrganize();
+      }
+    }
+  }
+
+  // ============================================================ 影视整理 · 动作
+
+  function orgActiveJobId() {
+    const org = state.organize;
+    const st = org.status || {};
+    if (st.activeJob && st.activeJob.jobId) return String(st.activeJob.jobId);
+    if (org.plan && org.plan.jobId && ['queued', 'scanning', 'executing', 'running', 'paused', 'paused-by-throttle'].includes(org.plan.state)) {
+      return String(org.plan.jobId);
+    }
+    return '';
+  }
+
+  function orgKickPoll(delay) {
+    const org = state.organize;
+    if (state.view !== 'organize') return;
+    scheduleOrganizePoll(org.pollToken, delay == null ? 200 : delay);
+  }
+
+  function orgSwitchTab(tab) {
+    const org = state.organize;
+    if (!ORG_TABS.some((t) => t.id === tab)) return;
+    if (org.tab === tab) {
+      if (tab === 'history') orgLoadHistory();
+      return;
+    }
+    if (org.editingId) org.editingId = '';
+    org.tab = tab;
+    renderOrganize();
+    if (tab === 'history') orgLoadHistory();
+    if (tab === 'preview') orgKickPoll(100);
+  }
+
+  async function orgDoScan() {
+    const org = state.organize;
+    if (org.scanBusy || orgScanningNow()) return;
+    const st = org.status || {};
+    if (st.activeJob) { toast('当前有任务运行中，请等待完成或取消后再扫描', 'error'); return; }
+    const deps = st.dependencies || {};
+    if (deps.loggedIn === false) { toast('115 网盘未登录，请先登录后再扫描', 'error'); return; }
+    org.scanBusy = true;
+    org.actionError = '';
+    org.planError = '';
+    org.pollError = '';
+    org.scanPending = Date.now();
+    if (state.view === 'organize' && org.tab === 'preview') orgRefreshPreview();
+    else orgRefreshLive();
+    try {
+      await api('/api/organize/scan', { method: 'POST', body: { refreshSources: Boolean(org.refreshSources) } });
+      org.scanBusy = false;
+      org.planSig = '';
+      org.planJobId = '';
+      toast('已开始扫描来源文件夹…', 'ok');
+      startOrganizePolling();
+      orgKickPoll(150);
+      if (state.view === 'organize' && org.tab === 'preview') orgRefreshPreview();
+      else orgRefreshLive();
+    } catch (err) {
+      org.scanBusy = false;
+      org.scanPending = 0;
+      if (err && err.needLogin) { showLogin(); return; }
+      const msg = orgErrorText(err);
+      org.actionError = msg;
+      toast(`扫描启动失败：${msg}`, 'error');
+      if (state.view === 'organize' && org.tab === 'preview') orgRefreshPreview();
+      else orgRefreshLive();
+    }
+  }
+
+  async function orgDoPause(job) {
+    const id = job || orgActiveJobId();
+    if (!id) return;
+    try {
+      await api(`/api/organize/jobs/${enc(id)}/pause`, { method: 'POST', body: {} });
+      toast('已请求暂停：当前批次完成后暂停', 'ok');
+      orgKickPoll(200);
+    } catch (err) {
+      if (err && err.needLogin) { showLogin(); return; }
+      toast(`暂停失败：${orgErrorText(err)}`, 'error');
+    }
+  }
+
+  async function orgDoResume(job) {
+    const id = job || orgActiveJobId();
+    if (!id) return;
+    try {
+      await api(`/api/organize/jobs/${enc(id)}/resume`, { method: 'POST', body: {} });
+      toast('已继续任务', 'ok');
+      orgKickPoll(200);
+    } catch (err) {
+      if (err && err.needLogin) { showLogin(); return; }
+      toast(`继续失败：${orgErrorText(err)}`, 'error');
+    }
+  }
+
+  async function orgDoCancel(job) {
+    const org = state.organize;
+    const id = job || orgActiveJobId();
+    if (!id) return;
+    const st = org.status || {};
+    const active = st.activeJob || null;
+    const plan = org.plan;
+    const scanning = Boolean((active && ['queued', 'scanning'].includes(active.state)) || (plan && ['queued', 'scanning'].includes(plan.state)));
+    const ok = await confirmDialog(
+      scanning ? '取消扫描' : '取消任务',
+      scanning
+        ? '取消后本次扫描会尽快停止，不会生成完整预览（已扫描的临时结果作废）。是否继续？'
+        : '取消后已完成的条目不会回滚，未开始的条目会被跳过；之后可在预览/历史中重试失败项或重新扫描。是否继续？'
+    );
+    if (!ok) return;
+    try {
+      await api(`/api/organize/jobs/${enc(id)}/cancel`, { method: 'POST', body: {} });
+      toast(scanning ? '已请求取消扫描' : '已请求取消任务', 'ok');
+      orgKickPoll(200);
+    } catch (err) {
+      if (err && err.needLogin) { showLogin(); return; }
+      toast(`取消失败：${orgErrorText(err)}`, 'error');
+    }
+  }
+
+  async function orgDoExecute() {
+    const org = state.organize;
+    if (org.execBusy) return;
+    const plan = org.plan;
+    if (!plan || plan.state !== 'preview' || plan.stale || (org.status && org.status.activeJob)) {
+      toast('当前计划不可执行：只有预览中且未过期的计划可以执行，请重新扫描', 'error');
+      return;
+    }
+    const chosen = orgSelectedItems();
+    if (!chosen.length) { toast('请先勾选要执行的条目', 'error'); return; }
+    const ids = chosen.map((it) => String(it.id));
+    const overwriteCount = chosen.filter(orgItemHasOverwrite).length;
+    const actionText = chosen[0] && chosen[0].action === 'copy' ? '复制' : '移动';
+    const ok1 = await confirmDialog(
+      '执行整理',
+      `将执行选中的 ${chosen.length} 项（计划 ${plan.jobId}）：按目标位置${actionText}，未勾选的 ${(plan.items || []).filter((it) => orgSelectable(it) && !org.selected.has(String(it.id))).length} 项会标记为「已跳过」；已完成条目不会回滚。是否继续？`
+    );
+    if (!ok1) return;
+    if (overwriteCount > 0) {
+      const ok2 = await confirmDialog(
+        '再次确认：覆盖目标文件',
+        `选中项中有 ${overwriteCount} 项会覆盖目标位置已存在的同名文件，旧文件将进入 115 网盘回收站（可在回收站恢复）。确认继续执行？`
+      );
+      if (!ok2) return;
+    }
+    org.execBusy = true;
+    org.actionError = '';
+    orgUpdateSelUi();
+    try {
+      await api('/api/organize/execute', { method: 'POST', body: { jobId: plan.jobId, itemIds: ids, confirm: true, confirmOverwrite: overwriteCount > 0 } });
+      org.execBusy = false;
+      toast(`已开始执行 ${chosen.length} 项`, 'ok');
+      startOrganizePolling();
+      orgKickPoll(150);
+      orgUpdateSelUi();
+    } catch (err) {
+      org.execBusy = false;
+      if (err && err.needLogin) { showLogin(); return; }
+      const msg = orgErrorText(err);
+      org.actionError = msg;
+      toast(`执行失败：${msg}`, 'error');
+      if (state.view === 'organize') orgRefreshPreview();
+    }
+  }
+
+  async function orgDoRetryJob(jobId, failedItems) {
+    const org = state.organize;
+    if (org.retryBusy) return;
+    const id = String(jobId || (org.plan && org.plan.jobId) || '');
+    if (!id) { toast('没有可重试的任务', 'error'); return; }
+    const st = org.status || {};
+    if (st.activeJob) { toast('当前有任务运行中，请等待完成或取消后再重试', 'error'); return; }
+    // 注意：confirmDialog 会替换/关闭当前弹窗，所以先取出失败项列表
+    let list = Array.isArray(failedItems) ? failedItems : null;
+    if (!list) {
+      const detail = org.history && org.history.detail;
+      if (detail && String(detail.jobId) === id && Array.isArray(detail.items)) list = detail.items;
+      else if (org.plan && org.plan.jobId === id && Array.isArray(org.plan.items)) list = org.plan.items;
+    }
+    const retryable = list ? list.filter((it) => ['failed', 'unknown', 'partial'].includes(it.status)) : [];
+    const hasList = retryable.length > 0;
+    const overwriteCount = hasList ? retryable.filter(orgItemHasOverwrite).length : 0;
+    const n = retryable.length;
+    const ok1 = await confirmDialog(
+      '重试失败项',
+      hasList
+        ? `将重试 ${n} 项失败 / 部分完成 / 结果未知的条目；已完成或已跳过的条目不会重复执行。是否继续？`
+        : '将重试该任务中失败或结果未知的条目；已完成或已跳过的条目不会重复执行。是否继续？'
+    );
+    if (!ok1) return;
+    if (overwriteCount > 0) {
+      const ok2 = await confirmDialog(
+        '再次确认：覆盖目标文件',
+        `待重试的条目中有 ${overwriteCount} 项会覆盖目标位置已存在的同名文件，旧文件将进入 115 网盘回收站（可在回收站恢复）。确认继续重试？`
+      );
+      if (!ok2) return;
+    }
+    org.retryBusy = true;
+    const body = { confirm: true };
+    if (hasList) body.itemIds = retryable.map((it) => String(it.id));
+    if (overwriteCount > 0) body.confirmOverwrite = true;
+    try {
+      await api(`/api/organize/jobs/${enc(id)}/retry`, { method: 'POST', body });
+      org.retryBusy = false;
+      org.actionError = '';
+      org.tab = 'preview';
+      if (state.view === 'organize') renderOrganize();
+      startOrganizePolling();
+      orgKickPoll(150);
+      toast('已开始重试失败项', 'ok');
+      return;
+    } catch (err) {
+      org.retryBusy = false;
+      if (err && err.needLogin) { showLogin(); return; }
+      const code = String((err && err.code) || '');
+      if (code === 'overwrite_not_confirmed') {
+        const ok2 = await confirmDialog('再次确认：覆盖目标文件', '重试项会覆盖目标位置已存在的同名文件，旧文件将进入 115 网盘回收站（可在回收站恢复）。确认继续重试？');
+        if (ok2) {
+          org.retryBusy = true;
+          try {
+            const body2 = { confirm: true, confirmOverwrite: true };
+            if (hasList) body2.itemIds = retryable.map((it) => String(it.id));
+            await api(`/api/organize/jobs/${enc(id)}/retry`, { method: 'POST', body: body2 });
+            org.retryBusy = false;
+            org.actionError = '';
+            org.tab = 'preview';
+            if (state.view === 'organize') renderOrganize();
+            startOrganizePolling();
+            orgKickPoll(150);
+            toast('已开始重试失败项', 'ok');
+            return;
+          } catch (err2) {
+            org.retryBusy = false;
+            const msg2 = orgErrorText(err2);
+            org.actionError = msg2;
+            toast(`重试失败：${msg2}`, 'error');
+            if (state.view === 'organize') {
+              if (org.tab === 'preview') orgRefreshPreview();
+              else orgRefreshLive();
+            }
+            return;
+          }
+        }
+      }
+      const msg = orgErrorText(err);
+      org.actionError = msg;
+      toast(`重试失败：${msg}`, 'error');
+      if (state.view === 'organize') {
+        if (org.tab === 'preview') orgRefreshPreview();
+        else orgRefreshLive();
+      }
+    }
+  }
+
+  async function orgHandleReload() {
+    await loadOrganize({ forceStrategy: true });
+    startOrganizePolling();
+  }
+
+  function orgHandleAction(action, el) {
+    const org = state.organize;
+    const job = (el && el.dataset && el.dataset.job) || '';
+    switch (action) {
+      case 'reload': orgHandleReload(); break;
+      case 'scan': orgDoScan(); break;
+      case 'pause-job': orgDoPause(job); break;
+      case 'resume-job': orgDoResume(job); break;
+      case 'cancel-job': orgDoCancel(job); break;
+      case 'select-ready': orgSelectAllReady(); break;
+      case 'select-none': orgSelectNone(); break;
+      case 'execute': orgDoExecute(); break;
+      case 'retry-failed': orgDoRetryJob(job || (org.plan && org.plan.jobId) || '', null); break;
+      case 'history-reload': orgLoadHistory(); break;
+      case 'history-detail': orgOpenHistoryDetail(job); break;
+      case 'history-retry': orgDoRetryJob(job, null); break;
+      case 'pick-source': openOrgPicker(); break;
+      case 'pick-target': openOrgPicker('target'); break;
+      case 'reset-target-root':
+        org.targetDraft = { cid: '0', name: '网盘根目录', path: '/' };
+        orgRefreshTargetBox();
+        toast('整理目标已恢复为网盘根目录（保存设置后生效）', 'ok');
+        break;
+      case 'remove-source': {
+        const idx = Number(el && el.dataset ? el.dataset.orgIndex : -1);
+        if (Number.isFinite(idx) && idx >= 0) {
+          org.sourceDraft = (org.sourceDraft || []).filter((_, i) => i !== idx);
+          orgRefreshSourceChips();
+        }
+        break;
+      }
+      case 'reset-movie-template': orgResetTemplate('movie'); break;
+      case 'reset-tv-template': orgResetTemplate('tv'); break;
+      case 'clear-tmdb-key':
+        org.clearTmdbKey = !org.clearTmdbKey;
+        orgRefreshTmdbUi();
+        break;
+      case 'clear-tmdb-proxy':
+        org.clearTmdbProxy = !org.clearTmdbProxy;
+        orgRefreshTmdbUi();
+        break;
+      case 'tmdb-test': testOrganizeTmdb(); break;
+      case 'save-settings': saveOrganizeSettings(); break;
+      case 'strategy-import': {
+        const f = document.getElementById('orgStrategyFile');
+        if (f) f.click();
+        break;
+      }
+      case 'strategy-export': orgExportStrategy(); break;
+      case 'strategy-validate': orgValidateStrategy(); break;
+      case 'strategy-save': orgSaveStrategy(); break;
+      case 'strategy-reset': orgResetStrategy(); break;
+      case 'strategy-reload': orgReloadStrategy(); break;
+      default: break;
+    }
+  }
+
+  // ============================================================ 影视整理 · 事件绑定
+
+  function bindOrganizeEvents() {
+    const content = $('#content');
+    const modalBox = $('#modalBox');
+    if (!content || !modalBox) return;
+
+    content.addEventListener('click', (e) => {
+      if (state.view !== 'organize') return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const tabBtn = t.closest('[data-org-tab]');
+      if (tabBtn && content.contains(tabBtn)) {
+        e.preventDefault();
+        orgSwitchTab(tabBtn.dataset.orgTab);
+        return;
+      }
+      const goBtn = t.closest('[data-org-go]');
+      if (goBtn && content.contains(goBtn)) {
+        e.preventDefault();
+        gotoView(goBtn.dataset.orgGo);
+        return;
+      }
+      const actBtn = t.closest('[data-org-action]');
+      if (actBtn && content.contains(actBtn)) {
+        if (actBtn.disabled) return;
+        e.preventDefault();
+        orgHandleAction(actBtn.dataset.orgAction, actBtn);
+        return;
+      }
+      const editBtn = t.closest('[data-org-edit]');
+      if (editBtn && content.contains(editBtn)) {
+        e.preventDefault();
+        openOrgItemEditor(editBtn.dataset.orgEdit);
+        return;
+      }
+      const exclBtn = t.closest('[data-org-exclude]');
+      if (exclBtn && content.contains(exclBtn)) {
+        e.preventDefault();
+        orgExcludeItem(exclBtn.dataset.orgExclude);
+        return;
+      }
+      const restBtn = t.closest('[data-org-restore]');
+      if (restBtn && content.contains(restBtn)) {
+        e.preventDefault();
+        orgRestoreItem(restBtn.dataset.orgRestore, false);
+        return;
+      }
+    });
+
+    content.addEventListener('change', (e) => {
+      if (state.view !== 'organize') return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (t.id === 'orgRefreshSources') {
+        state.organize.refreshSources = Boolean(t.checked);
+        return;
+      }
+      if (t.id === 'orgStrategyFile') {
+        const f = t.files && t.files[0];
+        if (f) orgImportStrategyFile(f);
+        t.value = '';
+        return;
+      }
+      if (t.name === 'orgMode') { orgSyncModeUi(); return; }
+      if (t.id === 'orgAutoEnabled' || t.id === 'orgAutoScheduleMode') { orgSyncAutoFields(); return; }
+      if (t.id === 'orgTmdbEnabled') { orgRefreshTmdbUi(); return; }
+      if (t.matches && t.matches('input[data-org-select]')) {
+        orgToggleItem(t.dataset.orgSelect, Boolean(t.checked));
+        return;
+      }
+      if (t.matches && t.matches('input[name="orgMediaTypes"]')) {
+        // 仅用于样式，无需其它处理
+        return;
+      }
+    });
+
+    content.addEventListener('input', (e) => {
+      if (state.view !== 'organize') return;
+      const t = e.target;
+      if (t && t.id === 'orgStrategyYaml') orgSyncStrategyDirty();
+    });
+
+    modalBox.addEventListener('click', (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const done = t.closest('[data-org-pick-done]');
+      if (done) { e.preventDefault(); orgPickDone(); return; }
+      const enter = t.closest('[data-org-pick-enter]');
+      if (enter) { e.preventDefault(); orgPickEnter(enter.dataset.orgPickEnter || '', enter.dataset.orgPickName || ''); return; }
+      const crumb = t.closest('[data-org-pick-crumb]');
+      if (crumb) { e.preventDefault(); orgPickCrumb(crumb.dataset.orgPickCrumb); return; }
+      const toggle = t.closest('[data-org-pick-toggle]');
+      if (toggle) {
+        e.preventDefault();
+        if (toggle.disabled) return;
+        orgPickToggle(toggle.dataset.orgPickToggle || '', toggle.dataset.orgPickName || '');
+        return;
+      }
+      const toggleCur = t.closest('[data-org-pick-toggle-cur]');
+      if (toggleCur) {
+        e.preventDefault();
+        if (toggleCur.disabled) return;
+        orgPickToggleCurrent();
+        return;
+      }
+      const up = t.closest('[data-org-pick-up]');
+      if (up) { e.preventDefault(); if (!up.disabled) orgPickUp(); return; }
+      const refresh = t.closest('[data-org-pick-refresh]');
+      if (refresh) { e.preventDefault(); orgPickLoad(); return; }
+      const remove = t.closest('[data-org-pick-remove]');
+      if (remove) { e.preventDefault(); orgPickRemove(remove.dataset.orgPickRemove || ''); return; }
+      const act = t.closest('[data-org-action]');
+      if (act) {
+        const a = act.dataset.orgAction;
+        if (a === 'history-retry') {
+          e.preventDefault();
+          if (act.disabled) return;
+          orgDoRetryJob(act.dataset.job || '', null);
+          return;
+        }
+      }
+    });
   }
 
   function refreshCurrent() {
@@ -903,6 +4165,7 @@ function fmtSize(bytes) {
       junk: '垃圾清理',
       playback: 'STRM 媒体库',
       play302: '302 播放',
+      organize: '影视整理',
       sync: '目录同步',
       settings: '设置',
     };
@@ -4455,6 +7718,7 @@ function fmtSize(bytes) {
     else if (state.view === 'playback') renderPlayback();
     else if (state.view === 'play302') renderPlay302();
     else if (state.view === 'sync') renderSync();
+    else if (state.view === 'organize') renderOrganize();
     else if (state.view === 'settings') renderSettings();
     $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
   }
@@ -4815,6 +8079,7 @@ function fmtSize(bytes) {
     });
     if (state.shellBound) return; // 重新登录会再次 boot()，这里必须幂等
     state.shellBound = true;
+    bindOrganizeEvents();
 
 
     $('#nav').addEventListener('click', (e) => {

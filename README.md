@@ -5,12 +5,12 @@
 [![platform](https://img.shields.io/badge/platform-fnOS%20%7C%20NAS-2f6fed)](https://www.fnnas.com/)
 [![node](https://img.shields.io/badge/node-%E9%9B%B6%E4%BE%9D%E8%B5%96-brightgreen)](backend/package.json)
 
-把 115 网盘搬进飞牛 fnOS 的应用中心：扫码 / Cookie 登录、本地目录索引、上传、下载到 NAS、离线下载、分享浏览与单文件下载、垃圾清理、STRM 媒体库，全部在飞牛桌面里完成。
+把 115 网盘搬进飞牛 fnOS 的应用中心：扫码 / Cookie 登录、本地目录索引、上传、下载到 NAS、离线下载、分享浏览与单文件下载、垃圾清理、STRM 媒体库、302 直链播放、Emby / Jellyfin 媒体反代、影视整理，全部在飞牛桌面里完成。
 
 - 后端：Node.js，零第三方依赖（只用标准库），跑在飞牛的 `nodejs_v22` 运行时上
 - 前端：原生 JS + 静态资源，不打包、不依赖 npm，通过飞牛统一网关（unix socket）访问
 - 打包：`dist/115drive_<version>_all.fpk`，在「应用中心 → 手动安装」里安装
-- 当前版本：**2.3.0** —— 更新说明见 [Releases](https://github.com/sdwsljy/115drive/releases) 或应用内「设置 → 关于」
+- 当前版本：**2.4.1** —— 更新说明见 [Releases](https://github.com/sdwsljy/115drive/releases) 或应用内「设置 → 关于」
 
 > 非官方客户端。115 的接口和风控策略随时可能变化，请自行评估账号风险。
 
@@ -35,6 +35,7 @@
   - [STRM 媒体库](#strm-媒体库)
   - [302 播放](#302-播放)
   - [媒体服务器反代](#媒体服务器反代)
+  - [影视整理](#影视整理)
 - [配置](#配置)
   - [设置页](#设置页)
   - [配置文件](#配置文件)
@@ -79,6 +80,7 @@
 | STRM 媒体库 | 把索引里的视频生成 `.strm`，Emby / Jellyfin 扫描播放；增量生成只读本地索引 |
 | 302 播放 | 独立配置严格 302 / 自动回退 / 始终代理，播放器 UA 换链、探测和统计都在这一页 |
 | 媒体服务器反代 | 可选：Emby / Jellyfin；在“播放器 → 媒体服务器”这一层拿到播放器 UA，换 115 直链后 302；失败自动回退原样转发。飞牛影音客户端直接播放 STRM，不需要反代 |
+| 影视整理 | 选择网盘来源文件夹和整理目标根目录，按 MoviePilot 风格识别、TMDB 匹配、二级分类与命名模板整理到目标下的 `电影`、`电视剧`；先预览再执行，支持移动/复制、冲突保护、覆盖二次确认、整理历史、失败重试、自动整理 |
 | 设置 | 账号与空间用量、风控保护、下载与转存（同时下载数 / 并行下载 / 连接预算）、多账号策略、本地索引、数据位置、退出登录 |
 
 ## 安装与升级
@@ -505,6 +507,39 @@ STRM 播放失败
 
 需要更细的现场时，查看应用日志里的 `[115drive] STRM` 行：会记录 `mode`、播放器 UA 的短标签、探测耗时和 HTTP 状态；换链失败时还会打印各接口的原始错误。日志不会写完整 UA、Cookie 或直链。
 
+## 影视整理
+
+把网盘里散落的影视文件，按 TMDB 识别、二级分类与命名模板整理到整理目标下的 `电影`、`电视剧` 目录。整理目标根目录默认是网盘根目录，也可以选择任意文件夹；扫描只读，先看预览再执行；默认移动，也支持复制。
+
+### 整理规则
+
+- **来源**：可多选网盘目录；来源不能是根目录、`/电影`、`/电视剧` 或它们的子目录，不能与整理目标相同或互相包含，来源之间也不能互相包含。扫描优先使用本地索引，未建索引或勾选「刷新来源」时会直接列目录。
+- **目标**：整理目标根目录默认是网盘根目录（兼容旧版配置），也可以在「影视整理 → 设置 → 整理目标根目录」选择任意文件夹（根目录本身也可选）；电影/剧集固定放在其下的 `电影`、`电视剧` 目录。目标根目录与来源不能相同或互相包含；二级目录由分类策略决定，三级及以下由模板决定。目录在首次执行时按需创建。
+- **命名模板**：电影和剧集各一套，文法为 Jinja2 风格子集（`if`/`elif`/`else`、变量、过滤器、`{{ }}`），支持 `title`、`year`、`season`、`episode`、`episode_title`、`part`、`videoFormat`、`fileExt` 等变量；非法模板会在保存前校验。
+- **二级分类**：默认内置 MoviePilot 风格分类策略，可在「影视整理 → 设置 → 分类策略」编辑、导入、导出、恢复默认；使用 `category.yaml` 风格 YAML，分类顺序即匹配优先级（先匹配到的生效），规则支持 `original_language`、`production_countries`、`origin_country`、`genre_ids`、`release_year` 等条件、逗号 OR、`!` 取反与年份区间。文件写进分类策略的第一个一级目录下。
+- **TMDB**：可选。填 API Key 后自动搜索/匹配；支持自定义 API 地址（默认 `https://api.themoviedb.org/3`）和 HTTP/HTTPS 代理（不支持 SOCKS）。API Key 在接口中脱敏返回，代理改为明文显示、可直接编辑/清除；Key 输入框旁有「申请 / 查看 API Key」快捷链接。不填 Key、匹配失败或匹配有歧义时不会猜，条目会标记为需要人工确认，可在预览里手动修正分类、目标目录、文件名、标题与年份。
+- **过滤**：默认只处理视频扩展名（`.mkv`、`.mp4`、`.ts` 等），并跳过文件名命中 `sample`、`trailer` 的文件；同名 `.nfo`、字幕、图片等附件会跟随视频一起整理。单次最多 2000 条，最小大小与最大扫描深度可调。
+- **冲突与覆盖**：默认**跳过同名目标**，不会自动删除或替换网盘里已有的旧版本；目标已有同名文件时，该条目会标成冲突/待确认。要替换旧文件，必须在设置里显式勾选「允许覆盖」，执行时再二次确认；覆盖会先删除目标处的同名旧文件，再移动/复制新文件。
+- **移动 / 复制**：默认移动（整理后删除来源文件）；复制则保留来源。只有勾选并确认执行后才会改动网盘。
+
+### 使用流程
+
+1. 到「影视整理 → 设置」选择来源文件夹和整理目标根目录（可选，默认网盘根目录），按需填写 TMDB Key/代理、调整模板、过滤与分类策略，保存设置；
+2. 点「扫描」生成预览（只读，不改网盘）：可逐条勾选/取消、修正分类/目标目录/文件名/标题/年份、标记需要确认或排除的条目；
+3. 确认计划后执行；执行中可暂停、继续、取消，失败项可在历史里重试；同一时间只允许一个整理任务运行；
+4. 「历史」可查看每次任务的来源、目标、成功/失败/跳过数量与逐条结果；
+5. 「自动整理」支持按每天固定时间或间隔运行：可只生成预览（不执行），或对高置信度、无冲突、非覆盖的条目自动执行。
+
+### 流控与限速
+
+影视整理**复用设置页的全局 115 流控**，没有单独的整理并发/间隔/每分钟上限，也不会额外新开并发通道。整理请求和下载、索引、STRM 等共用同一套并发、请求间隔和每分钟上限；触发 115 限流时任务会进入冷却并显示「已限流」，恢复后继续执行。并发上传/下载类操作（如果后续加入）仍受现有传输限流约束。
+
+### 与其它功能的关系
+
+- 整理会更新本地索引，并在已配置 STRM 输出目录时自动做一次**增量重建**（失败只记录在任务联动结果里，不影响整理完成）；完成后清理媒体反代缓存。不直接调用 Emby / Jellyfin API；如果媒体库没有自动刷新，手动重新扫描对应媒体库即可；
+- 整理不会操作 115 回收站之外的内容，也不会删除目标位置之外的文件；
+- 执行结果会写入整理历史；应用重启时正在运行的任务会标为「已中断」，可查看已完成项并重试未完成项。
+
 ## 配置
 
 ### 设置页
@@ -530,6 +565,7 @@ STRM 播放失败
 | `downloadSettings.concurrency` | 跟随 `limits.downloadConcurrency` | 同时下载的任务数（唯一入口是「设置 → 下载与转存 → 同时下载数」，默认 3、上限 6，改完立即生效） |
 | `downloadSettings.segments` | 2（1–4） | 单个文件的分段数；115 单链接只稳定支持 2 条连接 |
 | `downloadSettings.segmentMinMB` | 256 | 小于此大小的文件不分段 |
+| `organize` | 来源为空、目标为网盘根目录、移动、不覆盖 | 影视整理设置：`sourceFolders`、`targetRoot`（`{cid,name,path}`，默认 `{cid:'0',path:'/'}`）、`mode`、`categoryEnabled`、模板、过滤、`overwrite`、`metadata`（TMDB Key/地址/代理）从设置页保存；分类策略单独存 `data/organize/category-strategy.yaml`，整理历史/计划/缓存也在 `data/organize/` |
 | `downloadSettings.connBudget` | 6（1–8） | 全局连接预算：同时下载 N 个任务时每个任务分到 floor(预算/N) 条连接；默认 6 = 3 个任务各 2 条；分到 1 条就走单连接 |
 | `downloadSettings.multiSource` | `false` | 多账号并行下载开关（默认关闭 = 转存加速），设置页切换后立即写盘 |
 | `downloadSettings.nightStart` | 空 | 夜间开始时间（`HH:MM`），配合批量下载 |
@@ -633,17 +669,17 @@ node backend\server.js
 
 ```bash
 cd backend
-node --test        # 307 项（含 unit.test.js 的 20 项，全量跑）
+node --test        # 458 项（含 unit.test.js 的 20 项，全量跑）
 ```
 
-合计 **307** 项，全部通过。1.6.3 起不需要 `--test-force-exit`：测试里没关的 mock CDN 和同步收尾的 15 分钟兜底定时器都修掉了，Node 能自己退出。1.6.4 加了真实起服务的端口模式鉴权测试（`server-tcp.test.js`）和同步目录 fail-closed 测试；2.0.0 补了符号链接逃逸（`safepath.test.js`）、播放路径放行和 token 退避用例；2.0.1/2.0.2 补了网关改写 Host、应用内自定义头识别 CSRF 的回归测试；2.0.4 补了目录选择器参数与辅助账号按钮的静态回归测试（`web-picker.test.js`）；2.0.5 补了直链 403 重试、换链失败短缓存、按 UA 隔离播放链接的回归测试；2.0.6 补了严格 302 失败直接 502、自动模式仍回退代理、无播放器 UA 严格 502、302 页只保存播放字段、设置页 auto 回显不被归一成 proxy 的回归测试；2.1.0 补了媒体反代（`mediaproxy.test.js`：Emby 302/无 UA 回退、飞牛 PlaybackInfo 缓存）、8099 转发与 `/p/` 不转发的端口测试、HEAD 换链失败空 200 的回归测试；2.1.1 补了 Emby PlaybackInfo 改写后客户端走回反代、再用播放器 UA 302 的回归测试；2.1.2 补了 header token、stream 丢 token/UA 仍靠 PlaybackInfo 缓存 302 的回归测试，并断言不再改写 `Path`；2.2.0 补了 Emby/飞牛影音双目标按端口隔离、独立端口监听、目标统计隔离的回归测试；2.2.1 补了只保留 Emby 目标时旧飞牛配置启动自动关闭、单目标独立端口监听的回归测试；2.2.2 补了顶部刷新按钮必须刷新当前页、不能跳回文件页的静态回归测试（`web-refresh.test.js`）；2.3.0 补了安装端口 8100 时 `normalizeBase`/STRM 必须显式写出 `:8100`、旧 URL 端口路径丢弃、manifest `${wizard_port}`/向导端口规则、媒体反代单 Emby 且强制复用安装端口的回归测试；`server-tcp.test.js` 还验证真实进程监听 `TRIM_SERVICE_PORT` 指定的安装端口，而不是回退 8099。
+合计 **458** 项，全部通过。1.6.3 起不需要 `--test-force-exit`：测试里没关的 mock CDN 和同步收尾的 15 分钟兜底定时器都修掉了，Node 能自己退出。1.6.4 加了真实起服务的端口模式鉴权测试（`server-tcp.test.js`）和同步目录 fail-closed 测试；2.0.0 补了符号链接逃逸（`safepath.test.js`）、播放路径放行和 token 退避用例；2.0.1/2.0.2 补了网关改写 Host、应用内自定义头识别 CSRF 的回归测试；2.0.4 补了目录选择器参数与辅助账号按钮的静态回归测试（`web-picker.test.js`）；2.0.5 补了直链 403 重试、换链失败短缓存、按 UA 隔离播放链接的回归测试；2.0.6 补了严格 302 失败直接 502、自动模式仍回退代理、无播放器 UA 严格 502、302 页只保存播放字段、设置页 auto 回显不被归一成 proxy 的回归测试；2.1.0 补了媒体反代（`mediaproxy.test.js`：Emby 302/无 UA 回退、飞牛 PlaybackInfo 缓存）、8099 转发与 `/p/` 不转发的端口测试、HEAD 换链失败空 200 的回归测试；2.1.1 补了 Emby PlaybackInfo 改写后客户端走回反代、再用播放器 UA 302 的回归测试；2.1.2 补了 header token、stream 丢 token/UA 仍靠 PlaybackInfo 缓存 302 的回归测试，并断言不再改写 `Path`；2.2.0 补了 Emby/飞牛影音双目标按端口隔离、独立端口监听、目标统计隔离的回归测试；2.2.1 补了只保留 Emby 目标时旧飞牛配置启动自动关闭、单目标独立端口监听的回归测试；2.2.2 补了顶部刷新按钮必须刷新当前页、不能跳回文件页的静态回归测试（`web-refresh.test.js`）；2.3.0 补了安装端口 8100 时 `normalizeBase`/STRM 必须显式写出 `:8100`、旧 URL 端口路径丢弃、manifest `${wizard_port}`/向导端口规则、媒体反代单 Emby 且强制复用安装端口的回归测试；`server-tcp.test.js` 还验证真实进程监听 `TRIM_SERVICE_PORT` 指定的安装端口，而不是回退 8099；2.4.0 补了影视整理的模板/识别（`organize-template.test.js`、`organize-recognize.test.js`）、MoviePilot 风格二级分类策略（`organize-category-strategy.test.js`）、TMDB 识别与代理（`organize-tmdb.test.js`）、设置校验与 API（`organize-settings.test.js`、`organize-routes.test.js`）、Manager 集成（`organize-manager.test.js`：扫描分类、执行移动/复制、同名冲突默认跳过、覆盖需二次确认并在确认后替换旧文件、媒体反代缓存清理）、媒体反代缓存清理（`mediaproxy-cache.test.js`）和整理页刷新导航的静态回归；2.4.1 补了整理目标根目录（默认网盘根目录、可选文件夹、目标与来源重叠校验）、TMDB 代理明文与 Key 脱敏、目标选择器/修正目录的回归测试。
 
 ### 打包
 
 ```bash
 node scripts/build-fpk.js      # 拷 backend/web 到 packaging，再打成 dist/115drive_<version>_all.fpk
 node scripts/verify-fpk.js     # 解包 → 校验 checksum → 用包内代码起服务做冒烟（9 项断言）
-node scripts/bump.js 2.3.0 "改动说明"   # 同步 package.json ×2 / server.js / manifest
+node scripts/bump.js 2.4.1 "改动说明"   # 同步 package.json ×2 / server.js / manifest
 ```
 
 `fnpack` 1.3.3 在 Windows 上对输出文件 fsync 会报 `Access is denied`（连官方模板也失败），所以这里的 fpk 由 `scripts/make-fpk.js` 直接按 fnOS 的格式写 tar+gzip，产物与 fnpack 一致。

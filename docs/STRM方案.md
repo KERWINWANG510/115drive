@@ -65,6 +65,18 @@ GET/HEAD  http://<本机IP>:<安装端口>/p/<fileId>?sig=<hmac>&exp=<到期秒>
 - 复用安装端口，不新增额外 `service_port`；`/p/`、`/api/status`、`/api/about` 仍由本应用处理，其余路径转发给上游。管理界面仍只走飞牛应用入口。
 - 限制：上游支持 http/https；需要 `DRIVE_TCP_MODE` 不是 `off`。
 
+### 2.2 影视整理与 STRM / 302 联动（2.4.0）
+
+影视整理（「影视整理」页）只移动/复制 115 网盘文件，不直接调用 Emby / Jellyfin API；完成后按以下顺序联动，失败不影响整理任务终态，只记录在任务的 `linkage` 里：
+
+1. **本地索引**：移动 / 改名即时更新索引；复制会异步刷新目标目录，`linkage.index` 标记 `ok` / `partial`。
+2. **STRM 增量重建**：若已配置 STRM 输出目录且能确定播放地址，整理完成后调用 `strm.scan({ baseUrl, mode:'incremental' })`，`linkage.strm` 标记 `ok` / `failed` / `skipped`。STRM 文件里的播放地址仍强制带安装端口，例如 `http://192.168.31.205:8100/p/<fileId>?sig=…`。
+3. **媒体反代缓存**：`mediaProxy.clearCache('organize')`，`linkage.mediaProxy` 标记 `ok` / `failed`。
+
+流控完全复用全局 `Api115` 限流：整理不新增并发、间隔、每分钟上限，也不单独暂停或改优先级；115 限流时按指数退避冷却，暂停后等待冷却结束再继续。TMDB 走独立限流（默认 2 并发 / 250ms 间隔 / 60 次/分钟）。整理与 STRM 生成同时运行时，两者共享全局限流，不保证 STRM 一定先于索引更新完成；需要立即生效可手动刷新 STRM 或媒体库。
+
+`docs/design/media-organize.md` 与 `docs/design/media-organize-dev-plan.md` 记录完整设计与实现契约。
+
 ## 3. 生成器
 
 ### 3.1 输入

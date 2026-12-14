@@ -55,7 +55,9 @@ test('manifest：字段齐备且编码干净', () => {
   assert.match(fields.version, /^\d+\.\d+\.\d+$/, 'version 必须是三段式版本号');
   assert.equal(fields.display_name, '115 网盘助手');
   assert.equal(fields.maintainer, '胖啥胖');
+  assert.equal(fields.maintainer_url, 'https://github.com/sdwsljy');
   assert.equal(fields.distributor, '胖啥胖');
+  assert.equal(fields.distributor_url, 'https://github.com/sdwsljy');
   assert.equal(fields.ctl_stop, 'true');
   assert.equal(fields.desktop_uidir, 'ui');
   // 2.3.0：端口在安装向导里选择，manifest 用 ${wizard_port} 交给系统检查。
@@ -63,6 +65,12 @@ test('manifest：字段齐备且编码干净', () => {
   assert.equal(fields.checkport, 'true');
   assert.equal(fields.os_min_version, '1.2.1200', 'service_port 向导变量需要 1.2.1200+');
   assert.match(fields.desc, /非官方/, '应用介绍要明确非官方，避免被当成官方客户端');
+  assert.match(fields.desc, /影视整理/, '应用介绍要覆盖影视整理');
+  assert.match(fields.desc, /302/, '应用介绍要覆盖 302 播放');
+  assert.ok(!fields.desc.includes('github.com/sdwsljy'), '应用介绍里不要放 GitHub 地址，链接只放在开发者/发布者字段');
+  assert.match(fields.changelog, /^2\.4\.1 /, '应用中心更新说明应以 2.4.1 开头');
+  assert.match(fields.changelog, /影视整理/, '应用中心更新说明要包含合并后的影视整理内容');
+  assert.ok(!/2\.4\.0\s*(新增|adds)/.test(fields.changelog), '2.4.0 说明必须合并进 2.4.1，不能单独列 2.4.0 段落');
 });
 
 test('应用入口：启动入口是网关 iframe，端口入口可选且是数字端口', () => {
@@ -212,7 +220,22 @@ test('i18n：中英文都有 common 段', () => {
     assert.ok(!text.includes('\r'), `i18n/${lang} 必须使用 LF 换行`);
     assert.match(text, /^\[common\]$/m, `i18n/${lang} 缺少 [common]`);
     assert.match(text, /^desc=".+?"$/m, `i18n/${lang} 缺少 desc`);
+    const changelog = (text.match(/^changelog="(.+)"$/m) || [])[1] || '';
+    assert.match(changelog, /^2\.4\.1 /, `i18n/${lang} 更新说明应以 2.4.1 开头`);
+    assert.match(changelog, /影视整理|Media Organize/, `i18n/${lang} 更新说明要包含影视整理`);
+    assert.ok(!/2\.4\.0\s+(新增|adds)/.test(changelog), `i18n/${lang} 的 2.4.0 说明应合并进 2.4.1`);
   }
+});
+
+test('更新说明：2.4.0 已整合进 2.4.1，不再单独列 2.4.0', () => {
+  const { CHANGELOG } = require('../lib/changelog');
+  const versions = CHANGELOG.map((entry) => entry.version);
+  assert.equal(versions[0], '2.4.1');
+  assert.ok(!versions.includes('2.4.0'), '2.4.0 的更新说明应已合并进 2.4.1');
+  const first = CHANGELOG[0];
+  assert.ok(first.items.some((item) => item.includes('合并')), '2.4.1 最前面应说明 2.4.0 已合并');
+  assert.ok(first.items.some((item) => item.includes('影视整理')), '2.4.1 应包含影视整理功能说明');
+  assert.ok(first.items.some((item) => item.includes('应用中心')), '2.4.1 应保留应用中心信息更新说明');
 });
 
 test('micro_app：声明后前端才能用系统 JS SDK（目录选择器）', () => {

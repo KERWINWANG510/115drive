@@ -761,12 +761,26 @@ function createMediaProxy({ getConfig, getApi, getMainPort, logger = console } =
     closeListeners().catch(() => {});
   }
 
+  // 整理任务改动了文件/目录后，旧的 MediaSourceId -> 路径 与 302 链接缓存可能指向已移动的文件。
+  // 只清缓存，不影响正在进行的播放请求。
+  function clearCache(tag = '') {
+    for (const name of TARGETS) {
+      if (sources[name]) sources[name].clear();
+    }
+    linkCache.clear();
+    if (tag && logger && typeof logger.info === 'function') {
+      logger.info(`[115drive] media-proxy: 缓存已清理（${tag}）`);
+    }
+    return true;
+  }
+
   return {
     handle,
     handleUpgrade,
     targetForPort,
     sync,
     close,
+    clearCache,
     status,
     getStats,
     // 测试用

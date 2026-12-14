@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>115 网盘助手 · 应用中心预览</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: #1f2937;
+    background:
+      radial-gradient(1200px 700px at 15% 10%, #e8f1ff 0%, rgba(232,241,255,0) 65%),
+      radial-gradient(1100px 700px at 92% 95%, #e5ecff 0%, rgba(229,236,255,0) 60%),
+      linear-gradient(135deg, #f4f7fc 0%, #e9eef8 100%);
+  }
+  .desktop { position: relative; width: 1920px; height: 1080px; }
+  .wall-streak { position: absolute; border-radius: 999px; filter: blur(2px); opacity: .55; }
+  .ws1 { width: 640px; height: 640px; left: -180px; top: 540px; background: radial-gradient(circle at 30% 30%, #c9dcff, rgba(201,220,255,0)); }
+  .ws2 { width: 720px; height: 720px; right: -220px; top: -260px; background: radial-gradient(circle at 50% 50%, #d6e3ff, rgba(214,227,255,0)); }
+
+  .topbar { position: absolute; left: 0; right: 0; top: 0; height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; color: #40506b; font-size: 13px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .3px; color: #28406d; }
+  .brand .logo { width: 18px; height: 18px; border-radius: 6px; background: linear-gradient(145deg, #2f7cf6, #1c5ed6); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+  .top-right { display: flex; align-items: center; gap: 14px; }
+  .top-avatar { width: 22px; height: 22px; border-radius: 50%; background: #cfe0ff; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #2656b5; font-weight: 700; }
+
+  .dock { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); height: 58px; padding: 0 14px; display: flex; align-items: center; gap: 10px; border-radius: 20px; background: rgba(255,255,255,.72); box-shadow: 0 10px 30px rgba(44,72,124,.16); backdrop-filter: blur(14px); }
+  .dock .dapp { width: 38px; height: 38px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; color: #fff; box-shadow: 0 4px 10px rgba(40,80,150,.18); }
+  .dapp:nth-child(1) { background: linear-gradient(145deg, #51a8ff, #2f72ea); }
+  .dapp:nth-child(2) { background: linear-gradient(145deg, #ffb35c, #f08a2e); }
+  .dapp:nth-child(3) { background: linear-gradient(145deg, #62d3b4, #2fae8d); }
+  .dapp:nth-child(4) { background: linear-gradient(145deg, #8f9bff, #5f6fe8); }
+  .dapp:nth-child(5) { background: linear-gradient(145deg, #f58a9e, #dd5c75); }
+  .dapp.active { background: linear-gradient(145deg, #3d86ff, #1e5fd9); outline: 2px solid rgba(47,124,246,.35); outline-offset: 3px; }
+
+  .window { position: absolute; left: 170px; top: 42px; width: 1580px; height: 900px; border-radius: 18px; overflow: hidden; background: #f6f8fc; box-shadow: 0 32px 80px rgba(35,62,112,.22), 0 2px 0 rgba(255,255,255,.9) inset; }
+  .win-bar { height: 42px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 18px; background: #eef2f9; border-bottom: 1px solid #e3e9f2; }
+  .win-title { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; color: #33445f; }
+  .win-title .ic { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(145deg, #3c86ff, #1f60d8); display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; }
+  .win-ctrl { display: flex; gap: 8px; }
+  .win-ctrl i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; background: #cfd8e6; }
+  .win-ctrl i:nth-child(2) { background: #d8dfeb; }
+  .win-ctrl i:nth-child(3) { background: #c7d1e0; }
+
+  .win-body { display: flex; height: calc(100% - 42px); }
+  .side { width: 226px; flex: 0 0 226px; background: #f0f4fa; border-right: 1px solid #e4eaf3; padding: 18px 12px; }
+  .side h1 { font-size: 17px; margin: 4px 10px 16px; letter-spacing: .2px; color: #24344e; }
+  .nav { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; color: #526176; margin-bottom: 4px; }
+  .nav .dot { width: 7px; height: 7px; border-radius: 50%; background: #b7c4d8; }
+  .nav.on { background: #e2edff; color: #1f5fd6; font-weight: 700; }
+  .nav.on .dot { background: #2f7cf6; }
+  .side-foot { margin-top: 26px; border-top: 1px solid #e2e8f1; padding: 14px 12px 0; font-size: 12px; color: #7b889a; line-height: 1.8; }
+
+  .main { flex: 1; background: #f7f9fd; padding: 20px 26px; }
+  .main-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .main-top .h { font-size: 15px; font-weight: 700; color: #2a3a55; }
+  .search { width: 280px; height: 34px; border-radius: 10px; background: #fff; border: 1px solid #e2e8f1; display: flex; align-items: center; padding: 0 12px; color: #98a4b5; font-size: 12px; gap: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; border: 1px solid #edf1f7; display: flex; gap: 11px; align-items: center; }
+  .card .ci { width: 40px; height: 40px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 13px; flex: 0 0 40px; }
+  .card .cn { font-size: 13px; font-weight: 700; color: #2d3d56; }
+  .card .cd { font-size: 11px; color: #98a4b5; margin-top: 3px; }
+
+  .overlay { position: absolute; inset: 0; background: rgba(17, 30, 54, .30); backdrop-filter: blur(1px); }
+  .modal { position: absolute; left: 50%; top: 50%; width: 980px; transform: translate(-50%, -50%); border-radius: 18px; background: #fff; box-shadow: 0 30px 80px rgba(12, 28, 56, .35); overflow: hidden; }
+  .m-head { display: flex; gap: 18px; padding: 26px 28px 18px; position: relative; background: linear-gradient(180deg, #fbfdff 0%, #ffffff 100%); }
+  .m-icon { width: 92px; height: 92px; border-radius: 22px; flex: 0 0 92px; box-shadow: 0 10px 24px rgba(47,124,246,.26); }
+  .m-info { flex: 1; min-width: 0; padding-top: 2px; }
+  .name-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .name-row h2 { font-size: 25px; margin: 0; letter-spacing: .2px; color: #17243a; }
+  .tag { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid #e2e8f1; color: #64748b; background: #f8fafc; }
+  .tag.unofficial { color: #8a5a12; background: #fff7e8; border-color: #f5e3bf; }
+  .tag.ver { color: #1f5fd6; background: #eef5ff; border-color: #d8e6ff; font-weight: 700; }
+  .sub { margin-top: 7px; font-size: 13px; color: #5d6b7e; line-height: 1.6; }
+  .meta { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: #77859a; }
+  .meta b { font-weight: 500; color: #5f6d81; margin-right: 3px; }
+  .dev-link, .pub-link { color: #1f63dc; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; position: relative; }
+  .dev-link { border-bottom: 1px dashed rgba(31,99,220,.45); padding-bottom: 1px; }
+  .dev-link:hover { color: #144db4; }
+  .gh-label { font-size: 10.5px; font-weight: 700; color: #1f5fd6; background: #eef5ff; border: 1px solid #d8e6ff; border-radius: 999px; padding: 1px 6px; margin-left: 1px; }
+  .gh { width: 13px; height: 13px; display: inline-block; fill: currentColor; vertical-align: -2px; }
+  .arrow { font-size: 11px; opacity: .75; }
+  .m-actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+  .installed { font-size: 12px; color: #1f8a5b; background: #ebf8f1; border: 1px solid #c9efdb; border-radius: 8px; padding: 6px 10px; }
+  .btn-open { height: 34px; padding: 0 18px; border-radius: 9px; border: 0; background: linear-gradient(145deg, #3d86ff, #1f60d8); color: #fff; font-size: 13px; font-weight: 700; box-shadow: 0 6px 14px rgba(47,124,246,.26); }
+
+  .m-tabs { display: flex; gap: 26px; padding: 0 28px; border-bottom: 1px solid #edf1f7; font-size: 13px; color: #7a8799; }
+  .m-tabs span { padding: 11px 0 10px; position: relative; }
+  .m-tabs .on { color: #1f5fd6; font-weight: 700; }
+  .m-tabs .on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: #2f7cf6; }
+
+  .intro { padding: 18px 30px 8px; font-size: 13.5px; color: #364458; line-height: 1.78; }
+  .intro p { margin: 0 0 10px; }
+  .intro .lead { font-size: 14px; color: #26354d; }
+  .intro ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 18px; }
+  .intro li { background: #f7faff; border: 1px solid #e9f0fb; border-radius: 10px; padding: 9px 11px; font-size: 12.5px; line-height: 1.62; color: #44546b; }
+  .intro li b { color: #1f4f9e; font-size: 12.5px; }
+  .intro li .ico { display: inline-flex; width: 16px; height: 16px; border-radius: 5px; background: #e3efff; color: #2f7cf6; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; margin-right: 5px; vertical-align: -3px; }
+  .intro .project { margin: 12px 0 0; font-size: 12px; color: #77859a; }
+  .intro .project a { color: #1f63dc; font-weight: 700; text-decoration: none; border-bottom: 1px solid rgba(31,99,220,.35); }
+
+  .m-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 30px 16px; border-top: 1px solid #f0f3f8; margin-top: 4px; font-size: 11px; color: #9aa6b6; }
+  .m-foot .note { display: flex; align-items: center; gap: 7px; }
+  .m-foot .chip { padding: 3px 7px; border-radius: 6px; background: #f3f6fb; color: #6f7e92; font-family: Consolas, monospace; font-size: 10.5px; }
+
+  .page-note { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 13px; border-radius: 999px; background: rgba(255,255,255,.9); box-shadow: 0 8px 24px rgba(40,72,120,.14); font-size: 11.5px; color: #5e6e84; }
+  .page-note b { color: #1f5fd6; }
+  .page-note .sep { width: 1px; height: 12px; background: #dbe3ee; }
+  .preview-flag { position: absolute; right: 26px; top: 44px; padding: 6px 11px; border-radius: 999px; background: #1c2b45; color: #fff; font-size: 11px; letter-spacing: .4px; box-shadow: 0 8px 20px rgba(20,36,64,.22); }
+  .preview-flag b { color: #9fc4ff; }
+</style>
+</head>
+<body>
+<div class="desktop">
+  <div class="wall-streak ws1"></div>
+  <div class="wall-streak ws2"></div>
+  <div class="topbar">
+    <div class="brand"><span class="logo"></span> fnOS</div>
+    <div class="top-right"><span>12 月 14 日 周日 22:58</span><span class="top-avatar">胖</span></div>
+  </div>
+
+  <div class="window">
+    <div class="win-bar">
+      <div class="win-title"><span class="ic">A</span> 应用中心</div>
+      <div class="win-ctrl"><i></i><i></i><i></i></div>
+    </div>
+    <div class="win-body">
+      <aside class="side">
+        <h1>应用中心</h1>
+        <div class="nav on"><span class="dot"></span> 推荐</div>
+        <div class="nav"><span class="dot"></span> 全部应用</div>
+        <div class="nav"><span class="dot"></span> 影音媒体</div>
+        <div class="nav"><span class="dot"></span> 文件管理</div>
+        <div class="nav"><span class="dot"></span> 系统工具</div>
+        <div class="nav"><span class="dot"></span> 我的应用</div>
+        <div class="side-foot">管理已安装应用<br>手动安装 .fpk<br>应用权限与数据</div>
+      </aside>
+      <div class="main">
+        <div class="main-top">
+          <div class="h">为你推荐</div>
+          <div class="search"><span>⌕</span> 搜索应用</div>
+        </div>
+        <div class="grid">
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#51a8ff,#2f72ea)">115</span><div><div class="cn">115 网盘助手</div><div class="cd">文件 · 媒体 · 影视整理</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#ffb35c,#f08a2e)">影</span><div><div class="cn">影视中心</div><div class="cd">影音媒体</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#62d3b4,#2fae8d)">相</span><div><div class="cn">相册</div><div class="cd">照片与备份</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#8f9bff,#5f6fe8)">同</span><div><div class="cn">同步工具</div><div class="cd">文件同步</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#f58a9e,#dd5c75)">下</span><div><div class="cn">下载中心</div><div class="cd">远程下载</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#4dc3e8,#2799c9)">D</span><div><div class="cn">Docker</div><div class="cd">容器管理</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#a7b2c6,#7b8aa5)">虚</span><div><div class="cn">虚拟机</div><div class="cd">系统工具</div></div></div>
+          <div class="card"><span class="ci" style="background:linear-gradient(145deg,#b0d36b,#83af3f)">备</span><div><div class="cn">备份</div><div class="cd">数据保护</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="overlay"></div>
+
+    <section class="modal" aria-label="应用详情">
+      <div class="m-head">
+        <img class="m-icon" src="../../packaging/115drive/ICON_256.PNG" alt="115 网盘助手">
+        <div class="m-info">
+          <div class="name-row">
+            <h2>115 网盘助手</h2>
+            <span class="tag unofficial">非官方第三方客户端</span>
+            <span class="tag ver">v2.4.1</span>
+          </div>
+          <div class="sub">把 115 网盘接入飞牛 fnOS，文件、下载、媒体与影视整理都在飞牛桌面里完成。</div>
+          <div class="meta">
+            <span><b>开发者</b><a class="dev-link" href="https://github.com/sdwsljy" title="点击打开 https://github.com/sdwsljy">胖啥胖
+              <svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span class="gh-label">GitHub</span><span class="arrow">↗</span></a></span>
+            <span><b>发布者</b><a class="pub-link" href="https://github.com/sdwsljy">胖啥胖 ↗</a></span>
+            <span><b>分类</b>影音媒体 · 文件管理</span>
+            <span><b>平台</b>all</span>
+          </div>
+        </div>
+        <div class="m-actions"><span class="installed">已安装</span><button class="btn-open">打开</button></div>
+      </div>
+
+      <div class="m-tabs">
+        <span class="on">应用介绍</span>
+        <span>更新说明</span>
+        <span>截图</span>
+        <span>权限</span>
+      </div>
+
+      <div class="intro">
+        <p class="lead">115 网盘助手（非官方第三方客户端）把 115 网盘接入飞牛 fnOS，文件、下载、媒体与影视整理都在飞牛桌面里完成。</p>
+        <ul>
+          <li><span class="ico">文</span><b>文件与传输</b><br>本地索引秒开目录，上传、下载到 NAS、离线下载、分享、多账号加速、目录同步与垃圾清理</li>
+          <li><span class="ico">媒</span><b>媒体中心</b><br>STRM 媒体库、302 直链播放、Emby / Jellyfin 媒体反代</li>
+          <li><span class="ico">整</span><b>影视整理</b><br>TMDB 识别、二级分类策略与命名模板，先预览修正，再整理电影 / 剧集</li>
+          <li><span class="ico">装</span><b>安装与访问</b><br>管理界面走飞牛统一网关，服务端口安装时选择；STRM 与媒体反代固定使用安装端口</li>
+        </ul>
+      </div>
+
+      <div class="m-foot">
+        <div class="note"><span class="chip">manifest</span> 开发者 / 发布者名称可点击 → GitHub 主页（介绍内不放地址）</div>
+        <div>预览示意 · 实际显示与点击行为以 fnOS 应用中心为准</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="preview-flag"><b>预览</b> · 2.4.1 应用中心</div>
+  <div class="page-note"><b>本次改动</b>：开发者与发布者统一为胖啥胖，仅名称可点击跳转 GitHub<span class="sep"></span>应用介绍内不放 GitHub 地址<span class="sep"></span>已按 2.4.1 同版本重新打包</div>
+
+  <div class="dock">
+    <span class="dapp active">A</span>
+    <span class="dapp">影</span>
+    <span class="dapp">相</span>
+    <span class="dapp">下</span>
+    <span class="dapp">115</span>
+  </div>
+</div>
+</body>
+</html>

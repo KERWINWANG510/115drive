@@ -20,6 +20,7 @@ const junk = require('./junk');
 const { CHANGELOG } = require('./changelog');
 const { verify, normalizeBase, currentPlayPort } = require('./strm');
 const { fingerprintFiles } = require('./index');
+const { registerOrganizeRoutes } = require('./organize/routes');
 
 const MAX_JSON_BODY = 2 * 1024 * 1024;
 // 代理播放的上游超时：磁盘慢/大文件首包慢时可调大，默认 60 秒。
@@ -2241,6 +2242,9 @@ function makeRouter(ctx) {
   add('GET', PLAY_RE, playStrm);
   add('HEAD', PLAY_RE, playStrm);
 
+  // 影视整理（2.4.0）：独立模块注册，避免 routes.js 继续膨胀。
+  registerOrganizeRoutes({ ctx, add, readJson, sendJson });
+
   return { routes };
 }
 
@@ -2403,4 +2407,4 @@ async function serveStatic(req, res, pathname, webDir) {
   }
 }
 
-module.exports = { makeRouter, createHandler, sendJson, sendError };
+module.exports = { makeRouter, createHandler, sendJson, sendError, readJson };

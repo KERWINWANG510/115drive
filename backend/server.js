@@ -24,6 +24,8 @@ const { AccountPool } = require('./lib/accounts');
 const { TransferPipeline } = require('./lib/transfer');
 const { SyncManager } = require('./lib/sync');
 const { createMediaProxy } = require('./lib/mediaproxy');
+const { createOrganizeStore } = require('./lib/organize/store');
+const { createOrganizeManager } = require('./lib/organize/manager');
 const fnos = require('./lib/fnos');
 const { makeRouter, createHandler } = require('./lib/routes');
 
@@ -44,7 +46,7 @@ const DEFAULT_LIMITS = Object.freeze({
 });
 
 const config = {
-  version: '2.3.0',
+  version: '2.4.1',
   prefix: (process.env.GATEWAY_PREFIX || '').replace(/\/+$/, ''),
   dataDir,
   webDir: process.env.WEB_DIR || path.join(__dirname, '..', 'web'),
@@ -1077,6 +1079,22 @@ const ctx = {
 
 ctx.mediaProxy = createMediaProxy({ getConfig: () => config.mediaProxy, getApi, getMainPort: mediaProxyMainPort });
 
+// 影视整理（2.4.0）：独立数据目录 data/organize，计划/历史/分类策略/自动状态各自落盘。
+const organizeStore = createOrganizeStore({ dataDir, logger: console });
+ctx.organize = createOrganizeManager({
+  store: organizeStore,
+  settingsStore: store,
+  dataDir,
+  getApi,
+  getLimits: () => config.limits,
+  getStrmConfig: () => config.strm,
+  getStrmBaseUrl: () => config.strm.baseUrl,
+  index,
+  strm,
+  mediaProxy: ctx.mediaProxy,
+  logger: console,
+});
+
 ctx.router = makeRouter(ctx);
 const handler = createHandler(ctx);
 
@@ -1278,6 +1296,15 @@ async function main() {
       }`,
     );
   }
+  // 影视整理：恢复设置、计划与自动整理调度；失败只记日志，不能让主服务起不来。
+  if (ctx.organize) {
+    await safeRestore('影视整理设置', () => ctx.organize.load(), async () => null);
+    try {
+      ctx.organize.start();
+    } catch (err) {
+      console.error(`[115drive] organize: 启动自动整理调度失败：${err.message}`);
+    }
+  }
   // 同步：先拿到数据盘列表（作为可选根），再加载任务与基线。
   try {
     config.volumes = await listVolumes();
@@ -1475,6 +1502,12 @@ async function main() {
     console.log(`[115drive] ${signal} received, shutting down`);
     for (const srv of servers) srv.close();
     if (ctx.mediaProxy && typeof ctx.mediaProxy.close === 'function') ctx.mediaProxy.close();
+    if (ctx.organize && typeof ctx.organize.close === 'function') {
+      await Promise.race([
+        Promise.resolve(ctx.organize.close()).catch((err) => console.error(`[115drive] organize close failed: ${err.message}`)),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]);
+    }
     // 升级 = 停进程再起新版：这里必须把内存里的索引/任务落到磁盘，
     // 否则「刚扫完还没到 800ms 防抖」的那部分会丢（表现为升级后索引回到旧状态）。
     const flushAll = Promise.all([

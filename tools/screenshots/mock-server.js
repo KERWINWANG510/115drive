@@ -192,6 +192,348 @@ function mediaProxyPayload(base = '192.168.1.20') {
   };
 }
 
+// ---------------------------------------------------------------- 影视整理（2.4.0）演示数据
+// 仅用于截图：所有写操作都返回成功，不产生任何真实修改，也不访问真实后端 / 115 / TMDB。
+
+const orgStrategyYaml = [
+  '# 二级分类策略示例：movie / tv 下按顺序匹配，命中第一条即停止',
+  'movie:',
+  '  - 动作',
+  '  - 科幻',
+  '  - 悬疑',
+  '  - 剧情',
+  '  - 喜剧',
+  '  - 动画',
+  '  - 纪录片',
+  '  - 其他',
+  'tv:',
+  '  - 国产剧',
+  '  - 美剧',
+  '  - 日剧',
+  '  - 韩剧',
+  '  - 动画',
+  '  - 纪录片',
+  '  - 综艺',
+  '  - 其他',
+].join('\n');
+
+function orgStrategyPayload() {
+  return {
+    source: 'builtin', effective: 'builtin', ok: true, hash: 'demo-strategy-hash',
+    errors: [], warnings: [],
+    categories: {
+      movie: ['动作', '科幻', '悬疑', '剧情', '喜剧', '动画', '纪录片', '其他'],
+      tv: ['国产剧', '美剧', '日剧', '韩剧', '动画', '纪录片', '综艺', '其他'],
+    },
+    yaml: orgStrategyYaml,
+  };
+}
+
+function orgSettingsPayload() {
+  return {
+    sourceFolders: [{ cid: 'd3', name: '下载', path: '/下载' }],
+    targetRoot: { cid: '0', name: '网盘根目录', path: '/' },
+    mode: 'move',
+    mediaTypes: 'all',
+    categoryEnabled: true,
+    movieTemplate: '{{title}}{% if year %} ({{year}}){% endif %}/{{title}}{% if year %} ({{year}}){% endif %}{% if part %}-{{part}}{% endif %}{% if videoFormat %} - {{videoFormat}}{% endif %}{{fileExt}}',
+    tvTemplate: '{{title}}{% if year %} ({{year}}){% endif %}/Season {{season}}/{{title}} - {{season_episode}}{% if part %}-{{part}}{% endif %}{% if episode %} - 第 {{episode}} 集{% endif %}{{fileExt}}',
+    overwrite: false,
+    extensions: ['mkv', 'mp4', 'ts', 'm2ts', 'avi', 'mov', 'wmv', 'flv', 'rmvb', 'webm'],
+    excludeWords: ['sample', 'trailer', '预告', '花絮'],
+    minSizeMB: 50,
+    maxDepth: 8,
+    maxItems: 500,
+    metadata: {
+      tmdbEnabled: true, tmdbKeyConfigured: true, tmdbKeyMasked: '••••••••3f9a',
+      tmdbBase: 'https://api.themoviedb.org/3', tmdbProxyConfigured: true,
+      tmdbProxy: 'http://127.0.0.1:7890',
+      language: 'zh-CN',
+    },
+    auto: {
+      enabled: true, mode: 'preview',
+      schedule: { mode: 'daily', time: '03:30', hours: 6, enabled: true },
+    },
+  };
+}
+
+function orgBaseItem(o) {
+  return Object.assign({
+    id: '', fileId: '', sourceCid: 'd3', sourcePid: '', sourceName: '', sourceRelPath: '', size: 0, fileExt: '',
+    mediaType: 'movie', title: '', originalTitle: '', year: null, season: null, episode: null, episodeEnd: null, episodeTitle: '',
+    category: '其他', targetDirPath: '/电影/其他', targetName: '', status: 'ready', confidence: 'high',
+    reasons: [], conflict: null, overwrite: false, selected: false, excluded: false, extra: false, attachments: [],
+    result: null, overridden: false, _needsConfirm: false,
+  }, o);
+}
+
+function orgPreviewItems() {
+  return [
+    orgBaseItem({
+      id: 'o-m1', fileId: 'f-o1', sourceName: '山海之间.2026.2160p.HDR.mkv',
+      sourceRelPath: '下载/电影/山海之间.2026.2160p.HDR.mkv', size: 18.6 * GB, fileExt: '.mkv',
+      mediaType: 'movie', title: '山海之间', year: 2026, category: '科幻',
+      targetDirPath: '/电影/科幻', targetName: '山海之间 (2026).mkv', status: 'ready', confidence: 'high',
+      selected: true, reasons: ['文件名解析：标题「山海之间」/ 年份 2026', 'TMDB 匹配：山海之间 (2026)'],
+      tmdbId: 800001,
+    }),
+    orgBaseItem({
+      id: 'o-m2', fileId: 'f-o2', sourceName: '城市漫游.2025.1080p.mp4',
+      sourceRelPath: '下载/电影/城市漫游.2025.1080p.mp4', size: 4.2 * GB, fileExt: '.mp4',
+      mediaType: 'movie', title: '城市漫游', year: 2025, category: '剧情',
+      targetDirPath: '/电影/剧情', targetName: '城市漫游 (2025).mp4', status: 'ready', confidence: 'high',
+      selected: true, reasons: ['文件名解析：标题「城市漫游」/ 年份 2025', 'TMDB 匹配：城市漫游 (2025)'],
+      tmdbId: 800002,
+    }),
+    orgBaseItem({
+      id: 'o-t1', fileId: 'f-o3', sourceName: '蓝色星球.S01E01.1080p.mkv',
+      sourceRelPath: '下载/剧集/蓝色星球/蓝色星球.S01E01.1080p.mkv', size: 2.8 * GB, fileExt: '.mkv',
+      mediaType: 'tv', title: '蓝色星球', year: 2006, season: 1, episode: 1, episodeEnd: 1,
+      category: '纪录片', targetDirPath: '/电视剧/纪录片', targetName: '蓝色星球 - S01E01.mkv',
+      status: 'ready', confidence: 'high', selected: true,
+      reasons: ['剧集识别：S01E01', 'TMDB 匹配：蓝色星球 (2006)'],
+      tmdbId: 900001,
+    }),
+    orgBaseItem({
+      id: 'o-t2', fileId: 'f-o4', sourceName: '蓝色星球.S01E02.1080p.mkv',
+      sourceRelPath: '下载/剧集/蓝色星球/蓝色星球.S01E02.1080p.mkv', size: 2.9 * GB, fileExt: '.mkv',
+      mediaType: 'tv', title: '蓝色星球', year: 2006, season: 1, episode: 2, episodeEnd: 2,
+      category: '纪录片', targetDirPath: '/电视剧/纪录片', targetName: '蓝色星球 - S01E02.mkv',
+      status: 'ready', confidence: 'high', selected: true,
+      reasons: ['剧集识别：S01E02', 'TMDB 匹配：蓝色星球 (2006)'],
+      tmdbId: 900001,
+    }),
+    orgBaseItem({
+      id: 'o-w1', fileId: 'f-o5', sourceName: '蓝色星球.S01E03.1080p.mkv',
+      sourceRelPath: '下载/剧集/蓝色星球/蓝色星球.S01E03.1080p.mkv', size: 2.7 * GB, fileExt: '.mkv',
+      mediaType: 'tv', title: '蓝色星球', year: 2006, season: 1, episode: 3, episodeEnd: 3,
+      category: '纪录片', targetDirPath: '/电视剧/纪录片', targetName: '蓝色星球 - S01E03.mkv',
+      status: 'ready', confidence: 'high', overwrite: true, selected: false,
+      reasons: ['剧集识别：S01E03', '目标位置已存在同名文件，执行时将覆盖（旧文件进入回收站）'],
+      tmdbId: 900001,
+    }),
+    orgBaseItem({
+      id: 'o-m3', fileId: 'f-o6', sourceName: '老电影修复版.mkv',
+      sourceRelPath: '下载/电影/老电影修复版.mkv', size: 8.3 * GB, fileExt: '.mkv',
+      mediaType: 'movie', title: '老电影修复版', year: null, category: '其他',
+      targetDirPath: '/电影/其他', targetName: '老电影修复版.mkv', status: 'needs-confirm', confidence: 'low',
+      selected: false, _needsConfirm: true,
+      reasons: ['缺少年份信息，标题可能不准确', 'TMDB 未找到精确匹配，请确认或手动修正'],
+    }),
+    orgBaseItem({
+      id: 'o-c1', fileId: 'f-o7', sourceName: '纪录片合集.2024.mkv',
+      sourceRelPath: '下载/电影/纪录片合集.2024.mkv', size: 6.8 * GB, fileExt: '.mkv',
+      mediaType: 'movie', title: '纪录片合集', year: 2024, category: '纪录片',
+      targetDirPath: '/电影/纪录片', targetName: '纪录片合集 (2024).mkv', status: 'conflict', confidence: 'medium',
+      selected: false,
+      reasons: ['文件名解析：标题「纪录片合集」/ 年份 2024'],
+      conflict: { type: 'target-exists', message: '目标已存在同名文件：/电影/纪录片/纪录片合集 (2024).mkv' },
+    }),
+    orgBaseItem({
+      id: 'o-x1', fileId: 'f-o8', sourceName: '预告片-山海之间.mp4',
+      sourceRelPath: '下载/电影/预告片-山海之间.mp4', size: 86 * 1024 * 1024, fileExt: '.mp4',
+      mediaType: 'movie', title: '预告片-山海之间', year: 2026, category: '其他', excluded: true,
+      targetDirPath: '/电影/其他', targetName: '预告片-山海之间.mp4', status: 'excluded', confidence: 'low',
+      selected: false, reasons: ['命中排除词「预告」，已排除'],
+    }),
+  ];
+}
+
+function orgCountsOf(items) {
+  const c = { videos: items.length, ready: 0, needsConfirm: 0, conflicts: 0, excluded: 0, done: 0, partial: 0, failed: 0, skipped: 0, unknown: 0 };
+  for (const it of items) {
+    if (it.excluded) c.excluded += 1;
+    else if (it.conflict) c.conflicts += 1;
+    else if (it.status === 'needs-confirm') c.needsConfirm += 1;
+    else if (it.status === 'ready') c.ready += 1;
+    else if (it.status === 'done') c.done += 1;
+    else if (it.status === 'partial') c.partial += 1;
+    else if (it.status === 'failed') c.failed += 1;
+    else if (it.status === 'skipped') c.skipped += 1;
+    else if (it.status === 'unknown') c.unknown += 1;
+  }
+  return c;
+}
+
+// 行内修正的 mock 覆盖：键为 item id，值为 patch 合并结果；restoreAuto 时移除。
+const orgOverrides = new Map();
+
+function orgPreviewPlan() {
+  const items = orgPreviewItems().map((it) => {
+    const ov = orgOverrides.get(String(it.id));
+    if (!ov) return it;
+    const next = { ...it, ...ov, overridden: true };
+    if ('category' in ov) next.categoryOverridden = true;
+    if ('targetDirPath' in ov || 'targetName' in ov) next.targetOverridden = true;
+    if ('excluded' in ov) {
+      next.excluded = !!ov.excluded;
+      next.status = ov.excluded ? 'excluded' : 'ready';
+      next.selected = false;
+    }
+    return next;
+  });
+  const counts = orgCountsOf(items);
+  const updatedAt = now - 3 * 60 * 1000;
+  return {
+    jobId: 'job-demo-preview', createdAt: updatedAt - 20 * 1000, updatedAt, version: 5,
+    auto: false, state: 'preview', phase: 'preview', stale: false, staleReason: '',
+    counts, items, batches: [],
+    estimated: { batches: 2, requests: 8, seconds: 60 },
+    linkage: {
+      index: { ready: true }, strm: { configured: true, dir: '/vol1/1000/影视/STRM' },
+      mediaProxy: { enabled: true, type: 'emby' },
+      details: ['执行后将刷新索引并同步 STRM / 媒体反代缓存（若已启用）'],
+    },
+    warnings: ['「老电影修复版.mkv」缺少年份信息，已归入「其他」分类，请人工确认'],
+    sourceFolders: [{ cid: 'd3', name: '下载', path: '/下载' }],
+    targetRoot: { cid: '0', name: '网盘根目录', path: '/' },
+    error: '', lastThrottleError: null, pauseReason: '', cancelRequested: false, pauseRequested: false,
+  };
+}
+
+function orgTaskSummary(plan) {
+  return {
+    jobId: plan.jobId, state: plan.state, phase: plan.phase, auto: !!plan.auto,
+    counts: plan.counts, progress: { done: 0, total: plan.items.length, batches: 0, totalBatches: 2 },
+    updatedAt: plan.updatedAt, stale: !!plan.stale, pauseReason: '', lastThrottleError: null,
+  };
+}
+
+function organizeHistory() {
+  const done = now - 25 * 3600 * 1000;
+  const donePlan = {
+    jobId: 'job-demo-auto-1', createdAt: done - 3600 * 1000, updatedAt: done, finishedAt: done,
+    auto: true, state: 'completed', phase: 'done', stale: false, staleReason: '', error: '',
+    counts: { videos: 8, ready: 0, needsConfirm: 0, conflicts: 0, excluded: 1, done: 6, partial: 0, failed: 1, skipped: 0, unknown: 0 },
+    items: [], batches: [], estimated: { batches: 2, requests: 8, seconds: 60 },
+    linkage: { index: { ready: true }, strm: { configured: true, dir: '/vol1/1000/影视/STRM' }, mediaProxy: { enabled: true, type: 'emby' }, details: ['索引已更新；STRM 新增 6 个文件'] },
+    warnings: [], sourceFolders: [{ cid: 'd3', name: '下载', path: '/下载' }],
+    targetRoot: { cid: '0', name: '网盘根目录', path: '/' },
+  };
+  const failedPlan = {
+    jobId: 'job-demo-manual-1', createdAt: now - 3 * 3600 * 1000, updatedAt: now - 3 * 3600 * 1000 + 90 * 1000,
+    finishedAt: now - 3 * 3600 * 1000 + 90 * 1000, auto: false, state: 'failed', phase: 'done',
+    stale: false, staleReason: '', error: '部分条目执行失败：目标位置不可写',
+    counts: { videos: 4, ready: 0, needsConfirm: 0, conflicts: 0, excluded: 0, done: 3, partial: 0, failed: 1, skipped: 0, unknown: 0 },
+    items: [], batches: [], estimated: { batches: 1, requests: 4, seconds: 30 },
+    linkage: { index: { ready: true }, strm: { configured: true, dir: '/vol1/1000/影视/STRM' }, mediaProxy: { enabled: true, type: 'emby' }, details: [] },
+    warnings: [], sourceFolders: [{ cid: 'd3', name: '下载', path: '/下载' }],
+    targetRoot: { cid: '0', name: '网盘根目录', path: '/' },
+  };
+  return {
+    items: [
+      { jobId: donePlan.jobId, state: donePlan.state, phase: donePlan.phase, auto: true, counts: donePlan.counts, createdAt: donePlan.createdAt, updatedAt: donePlan.updatedAt, finishedAt: donePlan.finishedAt, error: '', sources: donePlan.sourceFolders },
+      { jobId: failedPlan.jobId, state: failedPlan.state, phase: failedPlan.phase, auto: false, counts: failedPlan.counts, createdAt: failedPlan.createdAt, updatedAt: failedPlan.updatedAt, finishedAt: failedPlan.finishedAt, error: failedPlan.error, sources: failedPlan.sourceFolders },
+    ],
+  };
+}
+
+function orgHistoryDetailPlan(jobId) {
+  const doneAt = now - 25 * 3600 * 1000;
+  if (String(jobId) === 'job-demo-auto-1') {
+    const items = orgPreviewItems().map((it, idx) => {
+      if (idx === 5) {
+        return Object.assign({}, it, {
+          status: 'failed', selected: false, excluded: false, conflict: null, overwrite: false,
+          error: '目标位置已存在同名文件，且未允许覆盖',
+          result: { note: '未移动' },
+        });
+      }
+      return Object.assign({}, it, {
+        status: it.excluded ? 'skipped' : 'done', selected: false, conflict: null, overwrite: false,
+        error: '', result: { note: it.excluded ? '已排除，未执行' : '已移动' }, extra: false,
+      });
+    });
+    return {
+      jobId: 'job-demo-auto-1', createdAt: doneAt - 3600 * 1000, updatedAt: doneAt, finishedAt: doneAt,
+      auto: true, state: 'completed', phase: 'done', stale: false, staleReason: '', error: '',
+      counts: { videos: items.length, ready: 0, needsConfirm: 0, conflicts: 0, excluded: 0, done: 6, partial: 0, failed: 1, skipped: 1, unknown: 0 },
+      items,
+      linkage: { index: { ready: true }, strm: { configured: true, dir: '/vol1/1000/影视/STRM' }, mediaProxy: { enabled: true, type: 'emby' }, details: ['索引已更新；STRM 新增 6 个文件'] },
+      warnings: [],
+    };
+  }
+  return {
+    jobId: String(jobId), createdAt: now - 3 * 3600 * 1000, updatedAt: now - 3 * 3600 * 1000 + 90 * 1000,
+    finishedAt: now - 3 * 3600 * 1000 + 90 * 1000, auto: false, state: 'failed', phase: 'done',
+    stale: false, staleReason: '', error: '部分条目执行失败：目标位置不可写',
+    counts: { videos: 2, ready: 0, needsConfirm: 0, conflicts: 0, excluded: 0, done: 1, partial: 0, failed: 1, skipped: 0, unknown: 0 },
+    items: [
+      orgBaseItem({
+        id: 'o-h1', fileId: 'f-h1', sourceName: '城市漫游.2025.1080p.mp4', sourceRelPath: '下载/电影/城市漫游.2025.1080p.mp4',
+        size: 4.2 * GB, fileExt: '.mp4', mediaType: 'movie', title: '城市漫游', year: 2025, category: '剧情',
+        targetDirPath: '/电影/剧情', targetName: '城市漫游 (2025).mp4', status: 'done', confidence: 'high',
+        result: { note: '已移动' },
+      }),
+      orgBaseItem({
+        id: 'o-h2', fileId: 'f-h2', sourceName: '老电影修复版.mkv', sourceRelPath: '下载/电影/老电影修复版.mkv',
+        size: 8.3 * GB, fileExt: '.mkv', mediaType: 'movie', title: '老电影修复版', category: '其他',
+        targetDirPath: '/电影/其他', targetName: '老电影修复版.mkv', status: 'failed', confidence: 'low',
+        error: '目标位置不可写（目录权限不足）', result: { note: '未移动' },
+      }),
+    ],
+    linkage: { index: { ready: true }, strm: { configured: true, dir: '/vol1/1000/影视/STRM' }, mediaProxy: { enabled: true, type: 'emby' }, details: [] },
+    warnings: [],
+  };
+}
+
+function organizePayload() {
+  const plan = orgPreviewPlan();
+  const strategy = orgStrategyPayload();
+  return {
+    settings: orgSettingsPayload(),
+    status: {
+      loaded: true, busy: false, activeJob: null, lastJob: orgTaskSummary(plan),
+      stale: false, staleReason: '', currentPlanId: plan.jobId,
+      auto: {
+        enabled: true, mode: 'preview', nextRunAt: now + 5 * 3600 * 1000,
+        lastRunAt: now - 8 * 3600 * 1000,
+        lastResult: 'completed',
+      },
+      strategy: { source: strategy.source, effective: strategy.effective, ok: strategy.ok, errors: strategy.errors, warnings: strategy.warnings, hash: strategy.hash },
+      dependencies: {
+        loggedIn: true, index: { ready: true },
+        strm: { configured: true, dir: '/vol1/1000/影视/STRM' },
+        tmdb: { enabled: true, keyConfigured: true },
+      },
+    },
+    throttle: {
+      global: {
+        options: { concurrency: 4, minIntervalMs: 600, maxPerMinute: 60, cooldownMs: 60000 },
+        stats: { requests: 1284, cacheHits: 312, retries: 4, throttled: 0 },
+        running: 0, pending: 0, windowCount: 12, cooldownMs: 0,
+      },
+      task: null,
+    },
+    strategy: { source: strategy.source, effective: strategy.effective, ok: strategy.ok, errors: strategy.errors, warnings: strategy.warnings, hash: strategy.hash },
+    dependencies: {
+      loggedIn: true, index: { ready: true },
+      strm: { configured: true, dir: '/vol1/1000/影视/STRM' },
+      tmdb: { enabled: true, keyConfigured: true },
+    },
+  };
+}
+
+function organizeDirs(cid) {
+  const table = {
+    '0': [
+      { id: 'd1', name: '电影' }, { id: 'd2', name: '剧集' }, { id: 'd3', name: '下载' },
+      { id: 'd4', name: '动画' }, { id: 'd5', name: '纪录片' }, { id: 'd6', name: '综艺' },
+    ],
+    'd3': [
+      { id: 'd31', name: '电影' }, { id: 'd32', name: '剧集' },
+      { id: 'd33', name: '待整理' }, { id: 'd34', name: '已看' },
+    ],
+    'd1': [{ id: 'd11', name: '科幻' }, { id: 'd12', name: '剧情' }, { id: 'd13', name: '纪录片' }],
+    'd2': [{ id: 'd21', name: '纪录片' }, { id: 'd22', name: '美剧' }, { id: 'd23', name: '国产剧' }],
+    'd31': [{ id: 'd311', name: '2025' }, { id: 'd312', name: '2026' }],
+    'd32': [{ id: 'd321', name: '蓝色星球' }, { id: 'd322', name: '城市漫游' }],
+  };
+  const key = String(cid || '0');
+  const dirs = table[key] || [];
+  return { cid: key, dirs, total: dirs.length };
+}
+
 function sendJson(res, status, body) {
   const text = JSON.stringify(body);
   res.writeHead(status, {
@@ -205,6 +547,19 @@ function sendJson(res, status, body) {
 
 function api(url) {
   const p = url.pathname;
+  if (p === '/api/organize') return organizePayload();
+  if (p === '/api/organize/dirs') return organizeDirs(url.searchParams.get('cid') || '0');
+  if (p === '/api/organize/history') return organizeHistory();
+  if (p.startsWith('/api/organize/history/')) {
+    const id = decodeURIComponent(p.slice('/api/organize/history/'.length));
+    return { plan: orgHistoryDetailPlan(id) };
+  }
+  if (p === '/api/organize/category-strategy') return orgStrategyPayload();
+  if (p.startsWith('/api/organize/plan/')) {
+    return { plan: orgPreviewPlan(), stale: false, staleReason: '' };
+  }
+  if (p === '/api/organize/tmdb/test') return { ok: true, message: 'TMDB 连接成功', latencyMs: 86, source: 'api.themoviedb.org' };
+  if (p === '/api/organize/tmdb/search') return { results: [] };
   if (p === '/api/status') return { loggedIn: true, version: '2.3.0', user, space };
   if (p === '/api/overview') {
     return {
@@ -313,6 +668,42 @@ function api(url) {
   return {};
 }
 
+function organizePost(url, body) {
+  const p = url.pathname;
+  if (p === '/api/organize/scan') return [202, { jobId: 'job-demo-preview' }];
+  if (p === '/api/organize/execute') return [202, { jobId: 'job-demo-exec', state: 'executing' }];
+  if (p.startsWith('/api/organize/plan/') && p.endsWith('/override')) {
+    let data = {};
+    try { data = JSON.parse(body || '{}') || {}; } catch { data = {}; }
+    const ids = Array.isArray(data.itemIds) ? data.itemIds.map(String) : [];
+    if (data.restoreAuto) {
+      for (const id of ids) orgOverrides.delete(id);
+    } else {
+      const patch = data.patch && typeof data.patch === 'object' ? data.patch : {};
+      const keep = ['category', 'targetDirPath', 'targetName', 'title', 'year', 'excluded', 'mediaType', 'season', 'episode', 'episodeEnd'];
+      for (const id of ids) {
+        const cur = orgOverrides.get(id) || {};
+        for (const k of keep) if (k in patch) cur[k] = patch[k];
+        orgOverrides.set(id, cur);
+      }
+    }
+    return [200, { plan: orgPreviewPlan() }];
+  }
+  if (p === '/api/organize/settings') return [200, { settings: orgSettingsPayload(), strategy: orgStrategyPayload() }];
+  if (p === '/api/organize/category-strategy/validate') return [200, { ok: true, errors: [], warnings: [] }];
+  if (p === '/api/organize/category-strategy/reset') return [200, orgStrategyPayload()];
+  if (p === '/api/organize/category-strategy') return [200, orgStrategyPayload()];
+  if (p === '/api/organize/tmdb/test') return [200, { ok: true, message: 'TMDB 连接成功', latencyMs: 86, source: 'api.themoviedb.org' }];
+  if (p === '/api/organize/tmdb/search') return [200, { results: [] }];
+  if (/^\/api\/organize\/jobs\/[^/]+\/(pause|resume|cancel|retry)$/.test(p)) {
+    const action = p.slice(p.lastIndexOf('/') + 1);
+    if (action === 'pause') return [200, { ok: true, state: 'paused', pauseRequested: true }];
+    if (action === 'cancel') return [200, { ok: true, state: 'cancelling' }];
+    return [202, { ok: true, jobId: 'job-demo-preview', state: 'executing' }];
+  }
+  return null;
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -343,6 +734,11 @@ const server = http.createServer((req, res) => {
       req.on('data', (chunk) => { body += chunk; });
       req.on('end', () => {
         if (url.pathname === '/api/junk/scan') sendJson(res, 200, junkResult);
+        else if (url.pathname.startsWith('/api/organize/')) {
+          const handled = organizePost(url, body);
+          if (handled) sendJson(res, handled[0], handled[1]);
+          else sendJson(res, 200, { ok: true });
+        }
         else sendJson(res, 200, { ok: true });
       });
       return;

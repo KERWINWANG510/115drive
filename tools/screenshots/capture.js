@@ -176,6 +176,78 @@ async function main() {
       });
       await run('09-play302.png');
     }
+    // 2.4.0 影视整理：设置页 + 扫描预览页 + 历史页（SHOT_ONLY=10-organize 可只拍这三张）
+    if (!SHOT_ONLY || SHOT_ONLY.includes('organize')) {
+      if (!SHOT_ONLY || '10-organize-settings.png'.includes(SHOT_ONLY)) {
+        const settingsRun = await go('?view=organize', 'document.querySelector("#orgTab .org-settings")');
+        await settingsRun('10-organize-settings.png');
+      }
+      if (process.env.SHOT_ORG_EXTRA && (!SHOT_ONLY || '10-organize-tmdb.png'.includes(SHOT_ONLY))) {
+        const tmdbRun = await go('?view=organize', 'document.querySelector("#orgTab .org-settings")', {
+          beforeShot: async () => {
+            await evaluate(`(() => {
+              const el = document.querySelector('#orgTmdbKey');
+              if (el) el.closest('section').scrollIntoView({ block: 'center' });
+              return true;
+            })()`);
+            await sleep(300);
+          },
+        });
+        await tmdbRun('10-organize-tmdb.png');
+      }
+      if (process.env.SHOT_ORG_EXTRA && (!SHOT_ONLY || '10-organize-target.png'.includes(SHOT_ONLY))) {
+        const targetRun = await go('?view=organize', 'document.querySelector("#orgTargetBox")', {
+          beforeShot: async () => {
+            await evaluate(`(() => {
+              const btn = document.querySelector('[data-org-action="pick-target"]');
+              if (btn) btn.click();
+              return true;
+            })()`);
+            await waitFor('document.querySelectorAll("#orgPickerBox .org-pick-row").length >= 2');
+            await sleep(300);
+          },
+        });
+        await targetRun('10-organize-target.png');
+      }
+      if (!SHOT_ONLY || '10-organize-preview.png'.includes(SHOT_ONLY)) {
+        const previewRun = await go('?view=organize', 'document.querySelector("#orgTab .org-settings")', {
+          beforeShot: async () => {
+            await evaluate(`(() => {
+              const btn = document.querySelector('[data-org-tab="preview"]');
+              if (btn) btn.click();
+              return true;
+            })()`);
+            await waitFor('document.querySelectorAll("#orgTab .org-items-table tbody tr").length >= 6');
+            await evaluate(`(() => {
+              window.scrollTo(0, 0);
+              const content = document.querySelector('#content') || document.scrollingElement;
+              if (content && content.scrollTo) content.scrollTo(0, 0);
+              return true;
+            })()`);
+          },
+        });
+        await previewRun('10-organize-preview.png');
+      }
+      if (!SHOT_ONLY || '10-organize-history.png'.includes(SHOT_ONLY)) {
+        const historyRun = await go('?view=organize', 'document.querySelector("#orgTab .org-settings")', {
+          beforeShot: async () => {
+            await evaluate(`(() => {
+              const btn = document.querySelector('[data-org-tab="history"]');
+              if (btn) btn.click();
+              return true;
+            })()`);
+            await waitFor('document.querySelectorAll("#orgTab .org-history-row").length >= 2');
+            await evaluate(`(() => {
+              window.scrollTo(0, 0);
+              const content = document.querySelector('#content') || document.scrollingElement;
+              if (content && content.scrollTo) content.scrollTo(0, 0);
+              return true;
+            })()`);
+          },
+        });
+        await historyRun('10-organize-history.png');
+      }
+    }
     if (SHOT_ONLY) {
       cdp.ws.close();
       return;
