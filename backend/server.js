@@ -46,7 +46,7 @@ const DEFAULT_LIMITS = Object.freeze({
 });
 
 const config = {
-  version: '2.4.1',
+  version: '2.4.6',
   prefix: (process.env.GATEWAY_PREFIX || '').replace(/\/+$/, ''),
   dataDir,
   webDir: process.env.WEB_DIR || path.join(__dirname, '..', 'web'),
@@ -514,6 +514,10 @@ async function applyStrmSettings(patch = {}, { persist = false } = {}) {
   const probeTimeoutMs = Math.min(15000, Math.max(1000, Math.round(Number(next.probeTimeoutMs) || 4000)));
   const linkCacheSeconds = Math.min(600, Math.max(10, Math.round(Number(next.linkCacheSeconds) || 120)));
   const allowServerUaFallback = next.allowServerUaFallback !== false;
+  // STRM 同步范围：留空 = 整个网盘；'0' 是根目录，等同于留空。
+  const cids = [...new Set((Array.isArray(next.cids) ? next.cids : [])
+    .map((id) => String(id == null ? '' : id).trim())
+    .filter((id) => id && id !== '0'))].slice(0, 50);
   config.strm = {
     dir,
     // 用户只填本机 IP；端口固定用 fnOS 分配的安装端口，并且在 STRM 里显式写出。
@@ -529,7 +533,7 @@ async function applyStrmSettings(patch = {}, { persist = false } = {}) {
     probeTimeoutMs,
     linkCacheSeconds,
     allowServerUaFallback,
-    cids: Array.isArray(next.cids) ? next.cids.map(String) : [],
+    cids,
     secret,
     enabled,
     intervalMinutes,

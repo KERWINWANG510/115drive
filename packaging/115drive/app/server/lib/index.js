@@ -387,7 +387,7 @@ class DriveIndex {
 
   /** 某个目录下已知的子项数量（不含排序分页）。 */
   /**
-   * 目录子树（含自身）。
+   * 目录子树（含自身）。文件和子目录都收进来，供 collectFiles 按范围取文件。
    * @param {string[]} rootIds
    * @returns {string[]}
    */
@@ -403,8 +403,7 @@ class DriveIndex {
       const kids = this.children.get(id);
       if (!kids) continue;
       for (const kid of kids) {
-        const node = this.nodes.get(kid);
-        if (node && node.isDir) stack.push(kid);
+        stack.push(kid);
       }
     }
     return out;
@@ -416,18 +415,46 @@ class DriveIndex {
    * 不传路径片段，只把可读路径拼在 path 里，方便界面展示。
    */
   collectFiles({ cids } = {}) {
-    const roots = Array.isArray(cids) ? cids.filter((id) => this.children.has(String(id))) : [];
-    const ids = roots.length ? this.descendantIds(roots) : [...this.nodes.keys()];
+    // 指定了 cids 就只收这些目录；根目录 '0' 等价于不限定。cids 非空但一个有效目录都没有时
+    // 返回空，不能退回全量——否则配置里的目录没索引到会悄悄变成同步整个网盘。
+    const wanted = Array.isArray(cids)
+      ? [...new Set(cids.map((id) => String(id == null ? '' : id).trim()).filter(Boolean))]
+      : [];
+    const scoped = wanted.length > 0 && !wanted.includes('0');
+    const roots = scoped
+      ? wanted.filter((id) => {
+          const node = this.nodes.get(id);
+          return Boolean(node && node.isDir);
+        })
+      : [];
+    const rootSet = new Set(roots);
+    const ids = scoped ? this.descendantIds(roots) : [...this.nodes.keys()];
     const files = [];
     for (const id of ids) {
       const node = this.nodes.get(id);
       if (!node || node.isDir) continue;
       const parents = this.pathOf(node.pid);
+      let segments = parents.map((p) => p.name);
+      if (rootSet.size) {
+        const chain = [];
+        const seen = new Set();
+        let cur = String(node.pid);
+        while (cur && cur !== '0' && !seen.has(cur)) {
+          seen.add(cur);
+          const item = this.nodes.get(cur);
+          if (!item) break;
+          chain.push(item);
+          cur = String(item.pid);
+        }
+        chain.reverse();
+        const at = chain.findIndex((item) => rootSet.has(String(item.id)));
+        if (at >= 0) segments = chain.slice(at + 1).map((item) => item.name);
+      }
       files.push({
         ...node,
         path: parents.map((p) => p.name).join(' / '),
         // STRM 生成需要逐段路径（path 是拼给人看的字符串，含分隔符）
-        segments: parents.map((p) => p.name),
+        segments,
       });
     }
     return files;

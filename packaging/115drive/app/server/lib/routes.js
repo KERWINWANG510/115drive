@@ -18,7 +18,7 @@ const { request } = require('./http');
 const { Semaphore } = require('./ratelimit');
 const junk = require('./junk');
 const { CHANGELOG } = require('./changelog');
-const { verify, normalizeBase, currentPlayPort } = require('./strm');
+const { verify, sign, sigExpiry, normalizeBase, currentPlayPort } = require('./strm');
 const { fingerprintFiles } = require('./index');
 const { registerOrganizeRoutes } = require('./organize/routes');
 
@@ -431,6 +431,30 @@ function makeRouter(ctx) {
     });
   });
 
+  /** 首页网盘空间分段：按本地索引里文件后缀粗分 影视 / 照片 / 其他（再加上未索引部分归入其他）。 */
+  function indexSpaceUsage(usedBytes) {
+    if (!index || !index.ready || !index.nodes) return null;
+    const VIDEO = new Set(['mkv', 'mp4', 'avi', 'ts', 'm2ts', 'mov', 'wmv', 'flv', 'webm', 'mpg', 'mpeg', 'iso', 'rmvb']);
+    const IMAGE = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'tiff', 'raw']);
+    let video = 0;
+    let image = 0;
+    let other = 0;
+    for (const node of index.nodes.values()) {
+      if (!node || node.isDir) continue;
+      const size = Number(node.size) || 0;
+      if (!size) continue;
+      const ext = String(node.name || '').toLowerCase().split('.').pop();
+      if (VIDEO.has(ext)) video += size;
+      else if (IMAGE.has(ext)) image += size;
+      else other += size;
+    }
+    const indexed = video + image + other;
+    if (!indexed) return null;
+    const used = Math.max(0, Number(usedBytes) || 0);
+    if (used > indexed) other += used - indexed;
+    return { video, image, other, indexed, used: used || indexed };
+  }
+
   add('GET', /^\/api\/overview$/, async (req, res) => {    const api = getApi();
     if (!api.loggedIn) {
       sendJson(res, 200, { loggedIn: false, version: config.version });
@@ -450,6 +474,7 @@ function makeRouter(ctx) {
       version: config.version,
       user,
       space,
+      spaceUsage: space ? indexSpaceUsage(space.used) : null,
       offline,
       downloads: downloads ? downloads.status() : null,
       index: index ? index.status() : null,
@@ -1614,6 +1639,21 @@ function makeRouter(ctx) {
     return host ? `${proto}://${host}${prefix}` : '';
   }
 
+  function strmCidItems(cids) {
+    return (Array.isArray(cids) ? cids : []).map((raw) => {
+      const id = String(raw);
+      let name = id;
+      let full = id;
+      const node = index && typeof index.node === 'function' ? index.node(id) : null;
+      if (node && node.name) name = node.name;
+      if (index && index.ready && typeof index.pathOf === 'function') {
+        const parts = index.pathOf(id).map((item) => item.name).filter((n) => n && n !== '全部文件');
+        if (parts.length) full = parts.join(' / ');
+      }
+      return { id, name, path: full };
+    });
+  }
+
   function publicStrmSettings() {
     const s = config.strm || {};
     return {
@@ -1631,6 +1671,8 @@ function makeRouter(ctx) {
       probeTimeoutMs: Number(s.probeTimeoutMs) || 4000,
       linkCacheSeconds: Number(s.linkCacheSeconds) || 120,
       allowServerUaFallback: s.allowServerUaFallback !== false,
+      cids: Array.isArray(s.cids) ? s.cids.map(String) : [],
+      cidItems: strmCidItems(s.cids),
       hasSecret: Boolean(s.secret),
     };
   }
@@ -1739,6 +1781,8 @@ function makeRouter(ctx) {
         probeTimeoutMs: body.probeTimeoutMs,
         linkCacheSeconds: body.linkCacheSeconds,
         allowServerUaFallback: body.allowServerUaFallback,
+        // 未提交 cids 时保持原值（302 页只保存播放字段）；提交 [] 表示清空范围。
+        cids: Array.isArray(body.cids) ? body.cids : undefined,
       },
       { persist: true },
     );
@@ -1779,6 +1823,23 @@ function makeRouter(ctx) {
       if (ctx.onError) ctx.onError(err);
     });
     sendJson(res, 200, { ok: true, baseUrl, status: strm.status() });
+  });
+
+  // 文件列表里的视频「302 播放」快捷入口：现场签一个 /p/<fileId> 地址，和 STRM 里写的是同一套签名。
+  add('GET', /^\/api\/strm\/play-url$/, async (req, res, url) => {
+    const fileId = String(url.searchParams.get('fileId') || '').trim();
+    if (!fileId) throw Object.assign(new Error('缺少 fileId'), { status: 400 });
+    const secret = config.strm && config.strm.secret;
+    if (!secret) {
+      throw Object.assign(new Error('还没有播放密钥：先打开「STRM 媒体库」保存一次设置'), { status: 409, code: 'STRM_NO_SECRET' });
+    }
+    const base = normalizeBase((config.strm && config.strm.baseUrl) || playBaseFromRequest(req) || requestBaseUrl(req));
+    if (!base) {
+      throw Object.assign(new Error('还没有设置播放地址，请到「302 播放」页填写本机 IP'), { status: 409, code: 'STRM_NO_BASE' });
+    }
+    const exp = sigExpiry();
+    const sig = sign(secret, fileId, exp);
+    sendJson(res, 200, { url: `${base}/p/${encodeURIComponent(fileId)}?sig=${sig}&exp=${exp}&v=2` });
   });
 
   add('POST', /^\/api\/strm\/cancel$/, async (req, res) => {

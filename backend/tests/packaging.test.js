@@ -68,8 +68,9 @@ test('manifest：字段齐备且编码干净', () => {
   assert.match(fields.desc, /影视整理/, '应用介绍要覆盖影视整理');
   assert.match(fields.desc, /302/, '应用介绍要覆盖 302 播放');
   assert.ok(!fields.desc.includes('github.com/sdwsljy'), '应用介绍里不要放 GitHub 地址，链接只放在开发者/发布者字段');
-  assert.match(fields.changelog, /^2\.4\.1 /, '应用中心更新说明应以 2.4.1 开头');
-  assert.match(fields.changelog, /影视整理/, '应用中心更新说明要包含合并后的影视整理内容');
+  assert.match(fields.changelog, /^2\.4\.6 /, '应用中心更新说明应以 2.4.6 开头');
+  assert.match(fields.changelog, /下载任务/, '应用中心更新说明要包含下载任务页面重构');
+  assert.match(fields.changelog, /目录选择器/, '应用中心更新说明要包含目录选择器取消修复');
   assert.ok(!/2\.4\.0\s*(新增|adds)/.test(fields.changelog), '2.4.0 说明必须合并进 2.4.1，不能单独列 2.4.0 段落');
 });
 
@@ -167,6 +168,16 @@ test('生命周期脚本：set -u 下不引用未赋值的变量（否则启动�
   assert.deepEqual(bad, [], 'set -u 下有未赋值变量会让应用起不来：' + bad.join('; '));
 });
 
+test('生命周期脚本：启动等待期不按 cmdline 判死（fork/exec 竞态），且能识别僵尸', () => {
+  const main = read('cmd/main');
+  assert.match(main, /^is_dead\(\) \{/m, '需要 is_dead：只按进程是否存在/是否僵尸判死');
+  assert.match(main, /if is_dead "\$\{pid\}"; then/, '启动等待循环和失败分支必须用 is_dead "${pid}"');
+  assert.match(main, /\[ "\$\{state\}" = "Z" \]/, 'is_dead 要能识别僵尸进程（kill -0 对僵尸仍成功）');
+  const start = main.slice(main.indexOf('while [ "${count}" -lt 20 ]'), main.indexOf('if [ "${ready}" != "1" ]'));
+  assert.ok(start.length > 0, '找不到启动等待循环');
+  assert.ok(!/is_running/.test(start), '刚 fork 还没 exec 时 /proc/<pid>/cmdline 还是脚本自己的路径，不能用 is_running 判死');
+});
+
 test('图标：包根 64/256，UI 目录同尺寸', () => {
   const root = pngSize(path.join(PACK, 'ICON.PNG'));
   const big = pngSize(path.join(PACK, 'ICON_256.PNG'));
@@ -221,21 +232,37 @@ test('i18n：中英文都有 common 段', () => {
     assert.match(text, /^\[common\]$/m, `i18n/${lang} 缺少 [common]`);
     assert.match(text, /^desc=".+?"$/m, `i18n/${lang} 缺少 desc`);
     const changelog = (text.match(/^changelog="(.+)"$/m) || [])[1] || '';
-    assert.match(changelog, /^2\.4\.1 /, `i18n/${lang} 更新说明应以 2.4.1 开头`);
+    assert.match(changelog, /^2\.4\.6 /, `i18n/${lang} 更新说明应以 2.4.6 开头`);
     assert.match(changelog, /影视整理|Media Organize/, `i18n/${lang} 更新说明要包含影视整理`);
     assert.ok(!/2\.4\.0\s+(新增|adds)/.test(changelog), `i18n/${lang} 的 2.4.0 说明应合并进 2.4.1`);
   }
 });
 
-test('更新说明：2.4.0 已整合进 2.4.1，不再单独列 2.4.0', () => {
+test('更新说明：最新版本 2.4.6，2.4.0 已整合进 2.4.1 不再单独列 2.4.0', () => {
   const { CHANGELOG } = require('../lib/changelog');
   const versions = CHANGELOG.map((entry) => entry.version);
-  assert.equal(versions[0], '2.4.1');
+  assert.equal(versions[0], '2.4.6');
   assert.ok(!versions.includes('2.4.0'), '2.4.0 的更新说明应已合并进 2.4.1');
+  const v241 = CHANGELOG.find((entry) => entry.version === '2.4.1');
+  assert.ok(v241, '应保留 2.4.1 更新说明');
+  assert.ok(v241.items.some((item) => item.includes('合并')), '2.4.1 最前面应说明 2.4.0 已合并');
+  assert.ok(v241.items.some((item) => item.includes('影视整理')), '2.4.1 应包含影视整理功能说明');
+  assert.ok(v241.items.some((item) => item.includes('应用中心')), '2.4.1 应保留应用中心信息更新说明');
   const first = CHANGELOG[0];
-  assert.ok(first.items.some((item) => item.includes('合并')), '2.4.1 最前面应说明 2.4.0 已合并');
-  assert.ok(first.items.some((item) => item.includes('影视整理')), '2.4.1 应包含影视整理功能说明');
-  assert.ok(first.items.some((item) => item.includes('应用中心')), '2.4.1 应保留应用中心信息更新说明');
+  assert.ok(first.items.some((item) => item.includes('下载任务')), '2.4.6 应包含下载任务页面重构');
+  assert.ok(first.items.some((item) => item.includes('目录选择器')), '2.4.6 应包含目录选择器取消修复');
+  assert.ok(first.items.some((item) => item.includes('离线下载')), '2.4.6 应包含离线下载改进');
+  const v244 = CHANGELOG.find((entry) => entry.version === '2.4.4');
+  assert.ok(v244, '应保留 2.4.4 更新说明');
+  assert.ok(v244.items.some((item) => item.includes('弹窗')), '2.4.4 应包含弹窗修复');
+  assert.ok(v244.items.some((item) => item.includes('同步目录')), '2.4.4 应包含同步目录路径区分');
+  const v243 = CHANGELOG.find((entry) => entry.version === '2.4.3');
+  assert.ok(v243, '应保留 2.4.3 更新说明');
+  assert.ok(v243.items.some((item) => item.includes('主题')), '2.4.3 应包含三选一主题更新');
+  const v242 = CHANGELOG.find((entry) => entry.version === '2.4.2');
+  assert.ok(v242, '应保留 2.4.2 更新说明');
+  assert.ok(v242.items.some((item) => item.includes('启动')), '2.4.2 应包含启动误报修复');
+  assert.ok(v242.items.some((item) => item.includes('同步目录')), '2.4.2 应包含 STRM 同步目录更新');
 });
 
 test('micro_app：声明后前端才能用系统 JS SDK（目录选择器）', () => {

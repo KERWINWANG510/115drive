@@ -15,6 +15,59 @@
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
   const enc = (value) => encodeURIComponent(String(value == null ? '' : value));
 
+  // 全站统一的线性 SVG 图标库（Lucide 风格，线宽 1.85）
+  const ICON_PATHS = {
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    film: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    doc: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    disc: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+    play: '<polygon points="7 4 20 12 7 20 7 4"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    hardDrive: '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/>',
+    list: '<line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>',
+    grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    magnet: '<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/>',
+    move: '<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    bolt: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+    eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+    pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  };
+
+  function icon(name, cls = '') {
+    const body = ICON_PATHS[name] || '';
+    return `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  }
+
   const state = {
     loggedIn: false,
     user: null,
@@ -31,6 +84,14 @@
     searchResults: null,
     order: 'file_name',
     asc: true,
+    filesView: (function () { try { return localStorage.getItem('driveFilesView') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } })(),
+    offlineFilter: 'all',
+    offlineData: null,
+    offlineDirCid: '0',
+    offlineDirPath: '全部文件',
+    settingsTab: 'general',
+    hostTheme: '',
+    themeHostTimer: null,
     loading: false,
     version: '',
     about: null,
@@ -44,12 +105,14 @@
     junkRuleFilter: '',
     junkScopeCids: [],
     junkScopeNames: [],
+    junkRulesOpen: true,
     junkSignature: '',
     junkScannedSignature: '',
     junkScannedAt: 0,
     index: { ready: false, state: 'idle', total: 0, files: 0, dirs: 0 },
     downloads: [],
     dlFilter: 'all',
+    dlSort: 'default',
     downloadStatus: null,
     // 并行下载开关刚被手动切换、还没从服务端确认回来时，轮询刷新不要覆盖它。
     multiSourceDirty: false,
@@ -67,6 +130,13 @@
     pendingReload: false,
     overview: null,
     strm: null,
+    strmDraft: null,
+    strmDirty: false,
+    strmFiltersOpen: false,
+    playDraft: null,
+    playDirty: false,
+    playAdvOpen: false,
+    playChainOpen: false,
     mediaProxy: null,
     sync: null,
     syncCid: '0',
@@ -89,6 +159,11 @@
       strategyBusy: false,
       strategySourceOpen: false,
       tab: 'settings',
+      subTab: 'basic',
+      settingsDirty: false,
+      filterOpen: false,
+      varsOpen: false,
+      lastTemplateId: 'orgMovieTemplate',
       plan: null,
       planJobId: '',
       planSig: '',
@@ -184,14 +259,16 @@ function fmtSize(bytes) {
   }
 
   function iconFor(file) {
-    if (file.isDir) return { cls: 'folder', glyph: '📁' };
+    if (file.isDir) return { cls: 'folder', glyph: icon('folder') };
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm2ts'].includes(ext)) return { cls: 'video', glyph: '🎬' };
-    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'].includes(ext)) return { cls: 'image', glyph: '🖼️' };
-    if (['mp3', 'flac', 'wav', 'aac', 'm4a', 'ape'].includes(ext)) return { cls: 'audio', glyph: '🎵' };
-    if (['zip', 'rar', '7z', 'tar', 'gz', 'iso'].includes(ext)) return { cls: 'archive', glyph: '🗜️' };
-    if (['txt', 'md', 'pdf', 'doc', 'docx', 'epub'].includes(ext)) return { cls: 'doc', glyph: '📄' };
-    return { cls: '', glyph: '📄' };
+    if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm2ts', 'mpg', 'mpeg', 'rmvb'].includes(ext)) return { cls: 'video', glyph: icon('film') };
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'tiff', 'raw'].includes(ext)) return { cls: 'image', glyph: icon('image') };
+    if (['mp3', 'flac', 'wav', 'aac', 'm4a', 'ape', 'ogg'].includes(ext)) return { cls: 'audio', glyph: icon('music') };
+    if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'].includes(ext)) return { cls: 'archive', glyph: icon('archive') };
+    if (['iso', 'img', 'dmg'].includes(ext)) return { cls: 'iso', glyph: icon('disc') };
+    if (ext === 'pdf') return { cls: 'pdf', glyph: icon('fileText') };
+    if (['txt', 'md', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'epub'].includes(ext)) return { cls: 'doc', glyph: icon('doc') };
+    return { cls: 'doc', glyph: icon('file') };
   }
 
   /** 表头排序箭头：只有当前排序列显示方向。 */
@@ -258,7 +335,7 @@ function fmtSize(bytes) {
   function askText({ title, label, value = '', placeholder = '', confirmText = '确定' }) {
     return new Promise((resolve) => {
       const box = openModal(`
-        <header><h2>${esc(title)}</h2><button class="btn ghost" data-close>✕</button></header>
+        <header><h2>${esc(title)}</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
         <div class="body">
           <div class="field">
             <label>${esc(label)}</label>
@@ -410,7 +487,8 @@ function fmtSize(bytes) {
       state.space = status.space;
       $('#app').hidden = false;
       $('#loginMask').classList.remove('open');
-      $('#userLabel').textContent = status.user && status.user.userName ? status.user.userName : '已登录';
+      renderSidebar();
+      initTheme();
       bindShell();
       await loadOverview();
       loadAbout();
@@ -476,108 +554,180 @@ function fmtSize(bytes) {
 
     const spacePct = space && space.total ? Math.min(100, Math.round((space.used / space.total) * 100)) : 0;
     const spaceTone = spacePct >= 95 ? 'danger' : spacePct >= 80 ? 'warn' : '';
+    const usage = data.spaceUsage;
+    let spaceBar = '';
+    let spaceLegend = '';
+    if (space && space.total) {
+      if (usage && Number(usage.used) > 0) {
+        const w = (v) => Math.max(0, Math.min(100, (Number(v) || 0) / Number(space.total) * 100));
+        const segs = [];
+        if (w(usage.video) > 0) segs.push(`<span class="seg-video" style="width:${w(usage.video)}%"></span>`);
+        if (w(usage.image) > 0) segs.push(`<span class="seg-image" style="width:${w(usage.image)}%"></span>`);
+        if (w(usage.other) > 0) segs.push(`<span class="seg-other" style="width:${w(usage.other)}%"></span>`);
+        if (!segs.length) segs.push(`<span class="seg-other" style="width:${w(usage.used)}%"></span>`);
+        spaceBar = `<div class="progress segmented">${segs.join('')}</div>`;
+        spaceLegend = `<div class="kpi-legend">
+          ${Number(usage.video) > 0 ? `<span class="legend-item"><i class="legend-dot video"></i>影视 ${esc(fmtSize(usage.video))}</span>` : ''}
+          ${Number(usage.image) > 0 ? `<span class="legend-item"><i class="legend-dot image"></i>照片 ${esc(fmtSize(usage.image))}</span>` : ''}
+          ${Number(usage.other) > 0 ? `<span class="legend-item"><i class="legend-dot other"></i>其他 ${esc(fmtSize(usage.other))}</span>` : ''}
+          <span class="legend-item"><i class="legend-dot free"></i>剩余 ${esc(space.remainText || fmtSize(space.remain))}</span>
+        </div>`;
+      } else {
+        spaceBar = `<div class="progress"><span class="${spaceTone}" style="width:${spacePct}%"></span></div>`;
+        spaceLegend = `<div class="kpi-legend">
+          <span class="legend-item"><i class="legend-dot other"></i>已用 ${esc(space.usedText || fmtSize(space.used))}</span>
+          <span class="legend-item"><i class="legend-dot free"></i>剩余 ${esc(space.remainText || fmtSize(space.remain))}</span>
+        </div>`;
+      }
+    }
+
     const quotaUsed = offline ? Number(offline.used) || 0 : 0;
     const quotaTotal = offline ? Number(offline.total) || 0 : 0;
     const quotaRemain = offline ? (offline.remain !== undefined ? Number(offline.remain) || 0 : Math.max(0, quotaTotal - quotaUsed)) : 0;
     const quotaPct = quotaTotal ? Math.min(100, Math.round((quotaUsed / quotaTotal) * 100)) : 0;
+    const quotaHasData = Boolean(offline && (quotaTotal || quotaRemain));
 
     const vipLevel = Number(user.vip) || 0;
-    const vipChip = vipLevel > 0 ? `<span class="chip ok">${vipLevel === 1 ? 'VIP' : `VIP ${vipLevel}`}</span>` : '';
+    const vipChip = vipLevel > 0 ? `<span class="vip-badge">${vipLevel === 1 ? 'VIP' : `VIP ${vipLevel}`}</span>` : '';
+
+    // 近 7 天趋势：后端没有历史时退化为只显示今天的值
+    let days = Array.isArray(transfer && transfer.days) ? transfer.days.slice(-7) : [];
+    if (!days.length) {
+      const now = new Date();
+      for (let i = 6; i >= 0; i -= 1) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        days.push({ day: key, download: i === 0 ? td.today : 0, upload: i === 0 ? tu.today : 0 });
+      }
+    }
+    const peak = Math.max(1, ...days.map((d) => Math.max(Number(d.download) || 0, Number(d.upload) || 0)));
+    const todayKey = days.length ? days[days.length - 1].day : '';
+    const trendHtml = days.map((d, i) => {
+      const dl = Number(d.download) || 0;
+      const ul = Number(d.upload) || 0;
+      const label = i === days.length - 1 ? '今天' : String(d.day || '').slice(5);
+      return `<div class="trend-col" title="${esc(d.day || '')} 下载 ${esc(fmtGB(dl))} · 上传 ${esc(fmtGB(ul))}">
+        <div class="trend-bars">
+          <i class="bar-dl" style="height:${Math.max(4, Math.round((dl / peak) * 100))}%"></i>
+          <i class="bar-ul" style="height:${Math.max(4, Math.round((ul / peak) * 100))}%"></i>
+        </div>
+        <div class="trend-day">${esc(label)}</div>
+      </div>`;
+    }).join('');
+
+    const downloadDir = (downloads && downloads.dir) || '默认目录';
+    const cacheDir = (downloads && downloads.cacheDir) || '默认缓存';
 
     $('#content').innerHTML = `
       <div class="home">
         <section class="home-hero">
-          <img class="home-avatar" id="homeAvatar" alt="" src="${avatarFallback(user.userName)}" />
+          <img class="home-avatar" id="homeAvatar" alt="" src="${user.face || avatarFallback(user.userName)}" />
           <div class="home-hero-text">
             <div class="home-greet">${esc(greeting())}，${esc(user.userName || '115 用户')}</div>
-            <div class="home-sub">UID ${esc(user.userId || '—')} ${vipChip}</div>
+            <div class="home-sub">
+              <span class="mono">UID ${esc(user.userId || '—')}</span>
+              ${vipChip}
+              <span><span class="online-dot${index.ready ? '' : ' off'}"></span> ${index.ready ? '本地索引已就绪' : '本地索引未建立'}</span>
+            </div>
           </div>
           <div class="home-hero-actions">
-            <button class="btn primary" data-home="upload">⬆️ 上传文件</button>
-            <button class="btn" data-home="files">📁 我的文件</button>
+            <button class="btn primary" data-home="upload">${icon('upload')}上传文件</button>
+            <button class="btn" data-home="offline">${icon('cloud')}离线任务</button>
+            <button class="btn" data-home="files">${icon('folder')}我的文件</button>
           </div>
         </section>
 
-        <div class="home-kpis">
-          <div class="card kpi">
-            <div class="kpi-head"><span>网盘空间</span><span class="small muted">${spacePct}%</span></div>
+        <div class="home-bento">
+          <div class="card kpi kpi-big">
+            <div class="kpi-head"><span>网盘空间</span><span class="chip ${spaceTone === 'danger' ? 'warn' : 'ok'}">${spacePct}% 已用</span></div>
             <div class="kpi-value">${esc((space && (space.usedText || fmtSize(space.used))) || '—')}</div>
-            <div class="progress"><span class="${spaceTone}" style="width:${spacePct}%"></span></div>
-            <div class="small muted">共 ${esc((space && (space.totalText || fmtSize(space.total))) || '—')} · 剩余 ${esc((space && (space.remainText || fmtSize(space.remain))) || '—')}</div>
+            ${spaceBar}
+            ${spaceLegend}
+            <div class="kpi-sub">总容量 ${esc((space && (space.totalText || fmtSize(space.total))) || '—')} · 剩余 ${esc((space && (space.remainText || fmtSize(space.remain))) || '—')}</div>
           </div>
 
           <div class="card kpi">
-            <div class="kpi-head"><span>离线下载配额</span><span class="small muted">${offline && offline.consistent ? `已用 ${quotaPct}%` : '可添加任务'}</span></div>
-            <div class="kpi-value">剩余 ${offline && (quotaTotal || quotaRemain) ? quotaRemain : '—'}${offline && offline.consistent && quotaTotal ? ` <span class="kpi-unit">/ ${quotaTotal} 个</span>` : ' <span class="kpi-unit">个</span>'}</div>
+            <div class="kpi-head"><span>离线下载配额</span><span class="chip${offline && offline.consistent ? ' ok' : ''}">${offline && offline.consistent ? `已用 ${quotaPct}%` : '可添加任务'}</span></div>
+            <div class="kpi-value">${quotaHasData ? `剩余 ${quotaRemain}` : '—'}<span class="kpi-unit">${quotaHasData ? ' 个' : ''}</span></div>
             <div class="progress"><span class="ok" style="width:${offline && offline.consistent ? quotaPct : 0}%"></span></div>
-            <div class="small muted">${offline && offline.consistent
-              ? `本月已用 ${quotaUsed} 个 / 共 ${quotaTotal} 个`
-              : offline && (quotaTotal || quotaRemain)
+            <div class="kpi-sub">${offline && offline.consistent
+              ? `共 ${quotaTotal} 个 · 本月已用 ${quotaUsed} 个`
+              : offline && quotaHasData
                 ? `${Number(offline.taskCount) || 0} 个进行中${quotaTotal ? ` · 本月配额 ${quotaTotal}` : ''}`
                 : offline && offline.unavailable ? '配额暂不可用' : '暂未获取到配额'}</div>
+            <div class="kpi-foot"><button class="kpi-link" data-home="offline">添加离线任务${icon('arrowRight')}</button></div>
           </div>
 
           <div class="card kpi">
-            <div class="kpi-head"><span>下载任务</span><span class="small muted">${downloads ? `同时 ${downloads.concurrency || '-'} 个` : ''}</span></div>
-            <div class="kpi-value">${downloads ? `${Number(downloads.running) || 0} <span class="kpi-unit">下载中</span>` : '—'}</div>
-            <div class="small muted">排队 ${downloads ? Number(downloads.queued) || 0 : 0} 个 · 共 ${downloads ? Number(downloads.total) || 0 : 0} 个任务</div>
-            <div class="kpi-foot"><button class="btn small" data-home="downloads">查看下载任务</button></div>
+            <div class="kpi-head"><span>下载任务</span><span class="chip">${downloads ? `同时 ${downloads.concurrency || '-'} 个` : '—'}</span></div>
+            <div class="kpi-value">${downloads ? Number(downloads.running) || 0 : '—'}<span class="kpi-unit"> 下载中</span></div>
+            <div class="progress"><span style="width:${downloads && downloads.total ? Math.min(100, Math.round(((Number(downloads.running) || 0) / Math.max(1, Number(downloads.total))) * 100)) : 0}%"></span></div>
+            <div class="kpi-sub">排队 ${downloads ? Number(downloads.queued) || 0 : 0} 个 · 共 ${downloads ? Number(downloads.total) || 0 : 0} 个任务</div>
+            <div class="kpi-foot"><button class="kpi-link" data-home="downloads">查看下载任务${icon('arrowRight')}</button></div>
           </div>
 
           <div class="card kpi">
             <div class="kpi-head"><span>本地索引</span><span class="chip ${index.ready ? 'ok' : ''}">${index.ready ? '已建立' : '未建立'}</span></div>
-            <div class="kpi-value">${index.ready ? fmtCount(index.total) : '—'} <span class="kpi-unit">项</span></div>
-            <div class="small muted">${index.ready
+            <div class="kpi-value">${index.ready ? fmtCount(index.total) : '—'}<span class="kpi-unit"> 项</span></div>
+            <div class="progress"><span class="${index.ready ? 'ok' : ''}" style="width:${index.ready ? 100 : 0}%"></span></div>
+            <div class="kpi-sub">${index.ready
               ? `上次采集 ${index.scannedAt ? new Date(index.scannedAt).toLocaleString('zh-CN') : '—'}`
               : '建立索引后浏览与搜索不再每次请求 115'}</div>
-            <div class="kpi-foot"><button class="btn small" data-home="index">${index.ready ? '管理索引' : '建立索引'}</button></div>
+            <div class="kpi-foot"><button class="kpi-link" data-home="index">${index.ready ? '管理索引' : '建立索引'}${icon('arrowRight')}</button></div>
           </div>
         </div>
 
-        <div class="home-kpis">
-          <div class="card kpi">
-            <div class="kpi-head"><span>今日下载</span><span class="small muted">${td.today ? '今天' : '暂无'}</span></div>
-            <div class="kpi-value">${esc(fmtGB(td.today))}</div>
-            <div class="small muted">00:00 起实际下载流量（失败重试也算）</div>
+        <section class="card transfer-card">
+          <div>
+            <div class="trend-head"><div class="trend-title">传输流量</div><span class="chip">${esc(todayKey || '')}</span></div>
+            <div class="transfer-stats">
+              <div class="transfer-stat"><div class="tk"><i class="tk-dot dl"></i>今日下载</div><div class="tv">${esc(fmtGB(td.today))}</div></div>
+              <div class="transfer-stat"><div class="tk"><i class="tk-dot dl"></i>累计下载</div><div class="tv">${esc(fmtGB(td.total))}</div></div>
+              <div class="transfer-stat"><div class="tk"><i class="tk-dot ul"></i>今日上传</div><div class="tv">${esc(fmtGB(tu.today))}</div></div>
+              <div class="transfer-stat"><div class="tk"><i class="tk-dot ul"></i>累计上传</div><div class="tv">${esc(fmtGB(tu.total))}</div></div>
+            </div>
           </div>
-          <div class="card kpi">
-            <div class="kpi-head"><span>累计下载</span><span class="small muted">全部</span></div>
-            <div class="kpi-value">${esc(fmtGB(td.total))}</div>
-            <div class="small muted">历史实际下载流量</div>
+          <div>
+            <div class="trend-head"><div class="trend-title">近 7 天趋势</div><div class="trend-legend"><span>下载</span><span>上传</span></div></div>
+            <div class="trend">${trendHtml}</div>
           </div>
-          <div class="card kpi">
-            <div class="kpi-head"><span>今日上传</span><span class="small muted">${tu.today ? '今天' : '暂无'}</span></div>
-            <div class="kpi-value">${esc(fmtGB(tu.today))}</div>
-            <div class="small muted">00:00 起实际上传流量（失败重试也算）</div>
-          </div>
-          <div class="card kpi">
-            <div class="kpi-head"><span>累计上传</span><span class="small muted">全部</span></div>
-            <div class="kpi-value">${esc(fmtGB(tu.total))}</div>
-            <div class="small muted">历史实际上传流量</div>
-          </div>
-        </div>
+        </section>
 
-        <div class="cards">
-          <div class="card">
-            <h3>离线下载</h3>
-            <div class="muted small">支持 http / 磁力 / ed2k，添加后由 115 云端离线完成，再下载到 NAS。</div>
-            <div class="kpi-foot"><button class="btn" data-home="offline">添加离线任务</button></div>
+        <div class="quick-grid">
+          <div class="card quick-card">
+            <div class="quick-head">
+              <div class="quick-ico violet">${icon('cloud')}</div>
+              <div class="quick-title">离线下载</div>
+            </div>
+            <div class="quick-desc">支持 http / 磁力 / ed2k，添加后由 115 云端离线完成，再下载到 NAS。</div>
+            <button class="quick-link" data-home="offline">添加离线任务${icon('arrowRight')}</button>
           </div>
-          <div class="card">
-            <h3>下载到 NAS</h3>
-            <div class="muted small">保存目录：<code>${esc((downloads && downloads.dir) || '默认目录')}</code></div>
-            <div class="muted small">缓存目录：<code>${esc((downloads && downloads.cacheDir) || '默认缓存')}</code></div>
-            <div class="kpi-foot"><button class="btn" data-home="settings">修改目录</button></div>
+          <div class="card quick-card">
+            <div class="quick-head">
+              <div class="quick-ico blue">${icon('hardDrive')}</div>
+              <div class="quick-title">下载到 NAS</div>
+            </div>
+            <div class="quick-desc">
+              <span class="quick-path" title="保存目录：${esc(downloadDir)}">保存：${esc(downloadDir)}</span>
+              <span class="quick-path" title="缓存目录：${esc(cacheDir)}">缓存：${esc(cacheDir)}</span>
+            </div>
+            <button class="quick-link" data-home="settings">修改目录${icon('arrowRight')}</button>
           </div>
-          <div class="card">
-            <h3>分享链接</h3>
-            <div class="muted small">浏览分享内容；登录后可把单个文件下载到本地。需要提取码时按提示填写。</div>
-            <div class="kpi-foot"><button class="btn" data-home="share">打开分享</button></div>
+          <div class="card quick-card">
+            <div class="quick-head">
+              <div class="quick-ico amber">${icon('link')}</div>
+              <div class="quick-title">分享链接</div>
+            </div>
+            <div class="quick-desc">浏览分享内容；登录后可把单个文件下载到本地。需要提取码时按提示填写。</div>
+            <button class="quick-link" data-home="share">打开分享${icon('arrowRight')}</button>
           </div>
-          <div class="card">
-            <h3>风控保护</h3>
-            <div class="muted small">默认并发 2、间隔 400ms、每分钟 60 次，索引扫描再套一层更慢的限流。</div>
-            <div class="kpi-foot"><button class="btn" data-home="settings">调整限流</button></div>
+          <div class="card quick-card">
+            <div class="quick-head">
+              <div class="quick-ico green">${icon('shield')}</div>
+              <div class="quick-title">风控保护</div>
+            </div>
+            <div class="quick-desc">默认并发 2、间隔 400ms、每分钟 60 次，索引扫描再套一层更慢的限流。</div>
+            <button class="quick-link" data-home="settings">调整限流${icon('arrowRight')}</button>
           </div>
         </div>
       </div>`;
@@ -594,6 +744,14 @@ function fmtSize(bytes) {
 
   function gotoView(view) {
     if (view !== 'organize') stopOrganizePolling();
+    if (state.view === 'playback' && view !== 'playback') {
+      state.strmDirty = false;
+      state.strmDraft = null;
+    }
+    if (view === 'play302') {
+      state.playDirty = false;
+      state.playDraft = null;
+    }
     state.selection.clear();
     state.search = '';
     state.searchResults = null;
@@ -661,12 +819,220 @@ function fmtSize(bytes) {
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
+  // ------------------------------------------------------------ 外壳 / 主题
+
+  const THEME_PREF_KEY = 'driveThemePref';
+
+  function themePref() {
+    try {
+      const value = localStorage.getItem(THEME_PREF_KEY);
+      return value === 'dark' || value === 'light' ? value : 'auto';
+    } catch {
+      return 'auto';
+    }
+  }
+
+  function resolvedTheme() {
+    const pref = themePref();
+    if (pref === 'dark' || pref === 'light') return pref;
+    if (state.hostTheme === 'dark' || state.hostTheme === 'light') return state.hostTheme;
+    try {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  function applyTheme() {
+    const next = resolvedTheme();
+    document.documentElement.dataset.theme = next;
+    const btn = $('#themeBtn');
+    if (btn) {
+      const pref = themePref();
+      const prefText = pref === 'auto' ? '跟随系统' : pref === 'dark' ? '暗模式' : '亮模式';
+      btn.title = `主题：${prefText}（当前${next === 'dark' ? '暗色' : '亮色'}）`;
+      btn.setAttribute('aria-label', btn.title);
+    }
+    syncThemeOptions();
+  }
+
+  function themeOptionHtml(value, label) {
+    const pref = themePref();
+    const active = pref === value;
+    const cells = '<i></i>'.repeat(18);
+    return `<button type="button" class="theme-option${active ? ' active' : ''}" data-theme-choice="${value}" role="radio" aria-checked="${active ? 'true' : 'false'}">
+      <div class="theme-thumb ${value}" aria-hidden="true">
+        <div class="tt-side tt-light"><div class="tt-bar"></div><div class="tt-grid">${cells}</div></div>
+        <div class="tt-side tt-dark"><div class="tt-bar"></div><div class="tt-grid">${cells}</div></div>
+      </div>
+      <div class="theme-option-label">${label}</div>
+      <span class="theme-radio" aria-hidden="true"></span>
+    </button>`;
+  }
+
+  function themeOptionsHtml() {
+    return `${themeOptionHtml('auto', '跟随系统')}${themeOptionHtml('light', '亮模式')}${themeOptionHtml('dark', '暗模式')}`;
+  }
+
+  function ensureThemePopOptions() {
+    const box = $('#themePopOptions');
+    if (box && !box.childElementCount) box.innerHTML = themeOptionsHtml();
+  }
+
+  function syncThemeOptions() {
+    const pref = themePref();
+    $$('[data-theme-choice]').forEach((btn) => {
+      const active = btn.dataset.themeChoice === pref;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function closeThemePop() {
+    const pop = $('#themePop');
+    if (pop && !pop.hidden) pop.hidden = true;
+    const btn = $('#themeBtn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function setThemePref(pref) {
+    const next = pref === 'light' || pref === 'dark' ? pref : 'auto';
+    try {
+      if (next === 'auto') localStorage.removeItem(THEME_PREF_KEY);
+      else localStorage.setItem(THEME_PREF_KEY, next);
+    } catch {}
+    applyTheme();
+    toast(next === 'auto' ? '主题：跟随系统' : next === 'dark' ? '主题：暗模式' : '主题：亮模式', 'info');
+  }
+
+  function toggleTheme() {
+    const pop = $('#themePop');
+    if (!pop) return;
+    ensureThemePopOptions();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    const btn = $('#themeBtn');
+    if (btn) btn.setAttribute('aria-expanded', String(open));
+    syncThemeOptions();
+  }
+
+  function normalizeHostTheme(cfg) {
+    if (!cfg || typeof cfg !== 'object') return '';
+    const raw = cfg.theme ?? cfg.nightMode ?? (cfg.os && cfg.os.theme) ?? (cfg.host && cfg.host.theme);
+    if (raw === true || raw === 1) return 'dark';
+    if (raw === false || raw === 0) return 'light';
+    const text = String(raw || '').toLowerCase();
+    if (['dark', 'night', 'black', 'dim'].includes(text)) return 'dark';
+    if (['light', 'day', 'white'].includes(text)) return 'light';
+    return '';
+  }
+
+  /** 读取飞牛宿主（桌面/应用中心窗口）的当前主题；独立浏览器返回空字符串。 */
+  async function detectHostTheme() {
+    if (typeof window === 'undefined' || window.parent === window) return '';
+    try {
+      const sdk = await loadHostSdk();
+      if (!sdk) return '';
+      let cfg = null;
+      if (typeof sdk.getPlatformConfig === 'function') {
+        cfg = await Promise.race([
+          sdk.getPlatformConfig().catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+      }
+      if (!cfg && typeof sdk.getHostSnapshot === 'function') {
+        cfg = await Promise.race([
+          sdk.getHostSnapshot().then((snap) => (snap && (snap.host || snap)) || null).catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+      }
+      return normalizeHostTheme(cfg);
+    } catch {
+      return '';
+    }
+  }
+
+  function initTheme() {
+    state.hostTheme = state.hostTheme === 'dark' || state.hostTheme === 'light' ? state.hostTheme : '';
+    applyTheme();
+    try {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onChange = () => { if (themePref() === 'auto') applyTheme(); };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    } catch {}
+    const syncHost = async () => {
+      const hostTheme = await detectHostTheme();
+      if (!hostTheme) return;
+      if (state.hostTheme !== hostTheme) {
+        state.hostTheme = hostTheme;
+        if (themePref() === 'auto') applyTheme();
+      }
+    };
+    syncHost();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncHost(); });
+    window.addEventListener('focus', () => syncHost());
+    if (!state.themeHostTimer) {
+      state.themeHostTimer = setInterval(() => { if (!document.hidden) syncHost(); }, 8000);
+    }
+  }
+
+  function openDrawer() {
+    const sidebar = $('#sidebar');
+    const mask = $('#navMask');
+    if (sidebar) sidebar.classList.add('open');
+    if (mask) mask.classList.add('open');
+  }
+
+  function closeDrawer() {
+    const sidebar = $('#sidebar');
+    const mask = $('#navMask');
+    if (sidebar) sidebar.classList.remove('open');
+    if (mask) mask.classList.remove('open');
+  }
+
+  function renderSidebar() {
+    const data = state.overview || {};
+    const user = data.user || state.user || {};
+    const space = data.space || state.space || null;
+    const name = user.userName || '115 用户';
+    const label = $('#userLabel');
+    if (label) label.textContent = name;
+    const uname = $('#sideUserName');
+    if (uname) uname.textContent = name;
+    const uid = $('#sideUserUid');
+    if (uid) uid.textContent = `UID ${user.userId || '—'}`;
+    const avatar = $('#sideAvatar');
+    if (avatar) avatar.src = user.face || avatarFallback(name);
+    const vip = $('#sideVip');
+    if (vip) {
+      const level = Number(user.vip) || 0;
+      vip.hidden = level <= 0;
+      vip.textContent = level === 1 ? 'VIP' : `VIP ${level}`;
+    }
+    const pct = space && space.total ? Math.min(100, Math.round((space.used / space.total) * 100)) : 0;
+    const pctEl = $('#sideStoragePct');
+    if (pctEl) pctEl.textContent = space && space.total ? `${pct}%` : '—';
+    const bar = $('#sideStorageBar');
+    if (bar) {
+      bar.style.width = `${pct}%`;
+      bar.className = pct >= 95 ? 'danger' : pct >= 80 ? 'warn' : '';
+    }
+    const text = $('#sideStorageText');
+    if (text) {
+      text.textContent = space && space.total
+        ? `已用 ${space.usedText || fmtSize(space.used)} / ${space.totalText || fmtSize(space.total)}`
+        : '容量信息暂不可用';
+    }
+  }
+
   async function loadOverview() {
     try {
       const data = await api('/api/overview');
       state.overview = data;
       if (data && data.user) state.user = Object.assign({}, state.user || {}, data.user);
       if (data && data.space) state.space = data.space;
+      renderSidebar();
       if (state.view === 'home') renderHome();
     } catch (err) {
       if (err && err.needLogin) return;
@@ -811,6 +1177,13 @@ function fmtSize(bytes) {
     { id: 'history', label: '历史' },
   ];
 
+  const ORG_SUBTABS = [
+    { id: 'basic', label: '基础与过滤' },
+    { id: 'tmdb', label: 'TMDB 与自动整理' },
+    { id: 'templates', label: '命名模板' },
+    { id: 'strategy', label: '二级分类策略' },
+  ];
+
   // 模板可用变量（与 backend/lib/organize/template.js buildTemplateContext 对应）。
   const ORG_TEMPLATE_VARS = [
     ['{{title}}', '片名（电影 / 剧集名）'],
@@ -837,6 +1210,7 @@ function fmtSize(bytes) {
     ['{{imdbid}}', 'IMDb ID'],
     ['{{fileExt}}', '扩展名（含点，如 .mkv）'],
   ];
+  const ORG_COMMON_VARS = ['{{title}}', '{{year}}', '{{season_episode}}', '{{episode}}', '{{videoFormat}}', '{{fileExt}}'];
 
   const ORG_STATE_TEXT = {
     queued: '排队中',
@@ -940,7 +1314,78 @@ function fmtSize(bytes) {
   }
 
   function orgTemplateVarsHtml() {
-    return `<div class="org-vars">${ORG_TEMPLATE_VARS.map(([key, desc]) => `<span class="org-var"><code>${esc(key)}</code>${esc(desc)}</span>`).join('')}</div>`;
+    const common = ORG_TEMPLATE_VARS.filter(([key]) => ORG_COMMON_VARS.includes(key));
+    const rest = ORG_TEMPLATE_VARS.filter(([key]) => !ORG_COMMON_VARS.includes(key));
+    const chip = ([key, desc]) => `<button type="button" class="org-var" data-org-var="${esc(key)}" title="点击插入到当前模板光标处：${esc(desc)}"><code>${esc(key)}</code></button>`;
+    return `<div class="org-vars-wrap">
+      <div class="org-vars">${common.map(chip).join('')}<button type="button" class="org-vars-toggle" data-org-action="toggle-org-vars">${state.organize.varsOpen ? '收起变量 ▴' : `展开全部 ${ORG_TEMPLATE_VARS.length} 个变量 ▾`}</button></div>
+      <div class="org-vars org-vars-all" id="orgVarsAll" ${state.organize.varsOpen ? '' : 'hidden'}>${rest.map(chip).join('')}</div>
+    </div>`;
+  }
+
+  function orgTemplatePreviewText(tpl, kind) {
+    const base = {
+      title: '星际穿越', original_title: 'Interstellar', year: '2014', title_year: '星际穿越 (2014)',
+      type: '电影', category: '科幻电影', season: '', season_fmt: '', season_episode: '', episode: '', episode_title: '',
+      part: '', edition: '', variant: '', videoFormat: '2160p', resourceType: 'WEB-DL', effect: '',
+      videoCodec: 'H.265', audioCodec: '', releaseGroup: '', tmdbid: '', imdbid: '', fileExt: '.mkv',
+    };
+    const ctx = kind === 'tv'
+      ? { ...base, title: '三体', original_title: '', year: '2023', title_year: '三体 (2023)', type: '电视剧', category: '国产剧', season: '01', season_fmt: 'S01', season_episode: 'S01E01', episode: '01', episode_title: '科学边界' }
+      : base;
+    let out = String(tpl || '');
+    if (!out.trim()) return '（模板为空）';
+    for (let i = 0; i < 8; i += 1) {
+      const nextOut = out.replace(/\{%\s*if\s+([a-zA-Z0-9_]+)\s*%\}([\s\S]*?)\{%\s*endif\s*%\}/g, (m, key, body) => (ctx[key] ? body : ''));
+      if (nextOut === out) break;
+      out = nextOut;
+    }
+    out = out.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (m, key) => (ctx[key] != null ? String(ctx[key]) : ''));
+    out = out.replace(/\/+/g, '/').replace(/^\/+/, '').trim();
+    return `示例：${out || '（无输出）'}`;
+  }
+
+  function orgFilterSummaryText() {
+    const org = state.organize;
+    const s = org.settings || {};
+    const val = (id, fallback) => {
+      const el = document.getElementById(id);
+      return el ? el.value : fallback;
+    };
+    const extRaw = val('orgExtensions', Array.isArray(s.extensions) ? s.extensions.join(',') : '');
+    const extCount = String(extRaw || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean).length;
+    const minRaw = Number(val('orgMinSizeMB', s.minSizeMB != null ? s.minSizeMB : 50));
+    const maxRaw = Number(val('orgMaxItems', s.maxItems != null ? s.maxItems : 2000));
+    const minSize = Number.isFinite(minRaw) ? minRaw : (s.minSizeMB != null ? s.minSizeMB : 50);
+    const maxItems = Number.isFinite(maxRaw) ? maxRaw : (s.maxItems != null ? s.maxItems : 2000);
+    return `${extCount} 种扩展名 · ≥${minSize}MB · 上限 ${maxItems}`;
+  }
+
+  function orgUpdateTemplatePreview() {
+    const m = document.getElementById('orgMovieTemplate');
+    const t = document.getElementById('orgTvTemplate');
+    const mp = document.getElementById('orgMoviePreview');
+    const tp = document.getElementById('orgTvPreview');
+    if (m && mp) mp.textContent = orgTemplatePreviewText(m.value, 'movie');
+    if (t && tp) tp.textContent = orgTemplatePreviewText(t.value, 'tv');
+  }
+
+  function orgInsertVar(text) {
+    const org = state.organize;
+    let el = document.activeElement;
+    if (!el || (el.id !== 'orgMovieTemplate' && el.id !== 'orgTvTemplate')) {
+      el = document.getElementById(org.lastTemplateId || 'orgMovieTemplate');
+    }
+    if (!el) return;
+    const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+    const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+    const v = String(text || '');
+    el.value = el.value.slice(0, start) + v + el.value.slice(end);
+    const pos = start + v.length;
+    el.focus();
+    try { el.setSelectionRange(pos, pos); } catch {}
+    orgUpdateTemplatePreview();
+    orgMarkSettingsDirty();
   }
 
   function orgAutoStatusHtml() {
@@ -1269,7 +1714,7 @@ function fmtSize(bytes) {
       list.push(`<div class="banner warn">115 网盘未登录：扫描与执行前需要先登录 115。 <button class="btn small" data-org-go="settings">前往设置登录</button></div>`);
     }
     if (deps.tmdb && deps.tmdb.enabled && !deps.tmdb.keyConfigured) {
-      list.push(`<div class="banner warn">TMDB 已启用但尚未配置 API Key，识别将退回文件名解析；可在下方「TMDB」中填写。</div>`);
+      list.push(`<div class="banner warn org-tmdb-warn"><span>TMDB 已启用但尚未配置 API Key，识别将退回文件名解析。</span><button type="button" class="btn small" data-org-action="goto-tmdb">去填写 API Key →</button></div>`);
     }
     return list.join('');
   }
@@ -1280,69 +1725,75 @@ function fmtSize(bytes) {
     if (!org.loaded && !st.throttle) return '';
     const t = st.throttle || {};
     const g = t.global || {};
-    const ttask = t.task || null;
-    const active = st.activeJob || null;
-    const lastJob = st.lastJob || null;
     const auto = st.auto || {};
     const remaining = orgCooldownRemaining(g);
     const opts = g.options || {};
-    const chips = [];
-    chips.push(`<span class="org-pill">在途 <b>${esc(g.running != null ? g.running : 0)}</b>${opts.concurrency ? ` / ${esc(opts.concurrency)}` : ''}</span>`);
-    chips.push(`<span class="org-pill">排队 <b>${esc(g.pending != null ? g.pending : 0)}</b></span>`);
-    chips.push(`<span class="org-pill">本分钟 <b>${esc(g.windowCount != null ? g.windowCount : 0)}</b>${opts.maxPerMinute ? ` / ${esc(opts.maxPerMinute)}` : ''}</span>`);
-    chips.push(`<span class="org-pill${remaining > 0 ? ' hot' : ''}" data-org-cooldown>冷却 <b>${remaining > 0 ? `${remaining}s` : '0s'}</b></span>`);
-    if (g.stats && g.stats.throttled) chips.push(`<span class="org-pill hot">累计限流 <b>${esc(g.stats.throttled)}</b></span>`);
-    if (auto.enabled) chips.push(`<span class="org-pill ok">自动整理 <b>${auto.nextRunAt ? esc(orgTime(auto.nextRunAt)) : '已开启'}</b></span>`);
+    const running = g.running != null ? g.running : 0;
+    const conc = opts.concurrency ? `/${opts.concurrency}` : '';
+    const win = g.windowCount != null ? g.windowCount : 0;
+    const maxPm = opts.maxPerMinute ? `/${opts.maxPerMinute}` : '';
+    const autoBit = auto.enabled ? ` <span class="org-pill ok">· 自动整理 ${auto.nextRunAt ? esc(orgTime(auto.nextRunAt)) : '已开启'}</span>` : '';
+    const throttledBit = g.stats && g.stats.throttled ? ` <span class="org-pill hot">· 累计限流 ${esc(g.stats.throttled)}</span>` : '';
+    return `<button type="button" class="org-risk-pill" data-org-go="settings" title="打开风控与限流设置">在途 <b>${esc(running)}${esc(conc)}</b> · 本分 <b>${esc(win)}${esc(maxPm)}</b> · <span class="${remaining > 0 ? 'hot' : ''}" data-org-cooldown>冷却 <b>${remaining > 0 ? `${remaining}s` : '0s'}</b></span>${autoBit}${throttledBit}</button>`;
+  }
 
-    let taskHtml = '';
+  function orgTaskHtml() {
+    const org = state.organize;
+    const st = org.status || {};
+    const t = st.throttle || {};
+    const ttask = t.task || null;
+    const active = st.activeJob || null;
+    const lastJob = st.lastJob || null;
     const job = active || (lastJob && lastJob.state !== 'preview' ? lastJob : null) || null;
-    if (job || ttask) {
-      const stateName = (job && job.state) || (ttask && ttask.state) || '';
-      const phase = (job && job.phase) || (ttask && ttask.phase) || '';
-      const stateText = ORG_STATE_TEXT[stateName] || stateName || '—';
-      const phaseText = ORG_PHASE_TEXT[phase] || '';
-      const taskJobId = (job && job.jobId) || (ttask && ttask.jobId) || '';
-      const progress = (job && job.progress) || {};
-      const scanInfo = orgScanProgressInfo();
-      const isScan = Boolean(active) && ['queued', 'scanning'].includes(stateName);
-      let pct = null;
-      let barText = '';
-      if (isScan) {
-        if (scanInfo) { pct = scanInfo.pct; barText = scanInfo.text; }
-        else barText = stateName === 'queued' ? '排队等待扫描…' : '正在扫描来源目录…';
-      } else {
-        const done = Number(progress.done) || 0;
-        const totalP = Number(progress.total) || 0;
-        pct = totalP > 0 ? Math.min(100, Math.round((done / totalP) * 100)) : (['completed', 'failed', 'cancelled', 'interrupted', 'rate-limited'].includes(stateName) ? 100 : null);
-        barText = `条目 ${done}/${totalP}`;
-        if (progress.totalBatches) barText += ` · 批次 ${Number(progress.batches) || 0}/${progress.totalBatches}`;
+    if (!job && !ttask) return '';
+    const stateName = (job && job.state) || (ttask && ttask.state) || '';
+    const phase = (job && job.phase) || (ttask && ttask.phase) || '';
+    const stateText = ORG_STATE_TEXT[stateName] || stateName || '—';
+    const phaseText = ORG_PHASE_TEXT[phase] || '';
+    const taskJobId = (job && job.jobId) || (ttask && ttask.jobId) || '';
+    const progress = (job && job.progress) || {};
+    const scanInfo = orgScanProgressInfo();
+    const isScan = Boolean(active) && ['queued', 'scanning'].includes(stateName);
+    let pct = null;
+    let barText = '';
+    if (isScan) {
+      if (scanInfo) { pct = scanInfo.pct; barText = scanInfo.text; }
+      else barText = stateName === 'queued' ? '排队等待扫描…' : '正在扫描来源目录…';
+    } else {
+      const done = Number(progress.done) || 0;
+      const totalP = Number(progress.total) || 0;
+      pct = totalP > 0 ? Math.min(100, Math.round((done / totalP) * 100)) : (['completed', 'failed', 'cancelled', 'interrupted', 'rate-limited'].includes(stateName) ? 100 : null);
+      barText = `条目 ${done}/${totalP}`;
+      if (progress.totalBatches) barText += ` · 批次 ${Number(progress.batches) || 0}/${progress.totalBatches}`;
+    }
+    const canPause = ['executing', 'running'].includes(stateName);
+    const canResume = ['paused', 'paused-by-throttle'].includes(stateName);
+    const buttons = [];
+    if (isScan) {
+      buttons.push(`<button class="btn small danger" data-org-action="cancel-job">取消扫描</button>`);
+    } else {
+      if (canPause) buttons.push(`<button class="btn small" data-org-action="pause-job">暂停</button>`);
+      if (canResume) buttons.push(`<button class="btn small primary" data-org-action="resume-job">继续任务</button>`);
+      if (['queued', 'executing', 'running', 'paused', 'paused-by-throttle'].includes(stateName)) {
+        buttons.push(`<button class="btn small danger" data-org-action="cancel-job">取消任务</button>`);
       }
-      const canPause = ['executing', 'running'].includes(stateName);
-      const canResume = ['paused', 'paused-by-throttle'].includes(stateName);
-      const buttons = [];
-      if (isScan) {
-        buttons.push(`<button class="btn small danger" data-org-action="cancel-job">取消扫描</button>`);
-      } else {
-        if (canPause) buttons.push(`<button class="btn small" data-org-action="pause-job">暂停</button>`);
-        if (['queued', 'executing', 'running', 'paused', 'paused-by-throttle'].includes(stateName)) {
-          buttons.push(`<button class="btn small danger" data-org-action="cancel-job">取消任务</button>`);
-        }
-      }
-      const throttleErr = (ttask && ttask.lastThrottleError) || (job && job.lastThrottleError) || null;
-      const throttleErrText = throttleErr ? (typeof throttleErr === 'string' ? throttleErr : (throttleErr.message || throttleErr.code || '')) : '';
-      const pauseReason = (job && job.pauseReason) || (ttask && ttask.pauseReason) || '';
-      let banner = '';
-      if (stateName === 'paused-by-throttle') {
-        banner = `<div class="banner warn org-throttle-banner"><span>⏸ 任务因 115 限流已自动暂停${throttleErrText ? `：${esc(throttleErrText)}` : ''}。冷却结束后点击继续恢复。</span><button class="btn small primary" data-org-action="resume-job">继续任务</button></div>`;
-      } else if (stateName === 'paused') {
-        banner = `<div class="banner warn"><span>任务已暂停${pauseReason ? `（${esc(orgPauseText(pauseReason))}）` : ''}。</span><button class="btn small primary" data-org-action="resume-job">继续任务</button></div>`;
-      } else if (stateName === 'rate-limited') {
-        banner = `<div class="banner warn">自动整理因 115 限流中断${throttleErrText ? `：${esc(throttleErrText)}` : ''}；稍后会按计划重试，也可手动重新扫描执行。</div>`;
-      }
-      const barHtml = barText
-        ? `<div class="progress${pct == null ? ' org-indeterminate' : ''}"><span${pct == null ? '' : ` style="width:${Math.max(0, Math.min(100, pct))}%"`}></span></div><div class="small muted">${esc(barText)}</div>`
-        : '';
-      taskHtml = `
+    }
+    const throttleErr = (ttask && ttask.lastThrottleError) || (job && job.lastThrottleError) || null;
+    const throttleErrText = throttleErr ? (typeof throttleErr === 'string' ? throttleErr : (throttleErr.message || throttleErr.code || '')) : '';
+    const pauseReason = (job && job.pauseReason) || (ttask && ttask.pauseReason) || '';
+    let banner = '';
+    if (stateName === 'paused-by-throttle') {
+      banner = `<div class="banner warn org-throttle-banner"><span>任务因 115 限流已自动暂停${throttleErrText ? `：${esc(throttleErrText)}` : ''}。冷却结束后点击继续恢复。</span><button class="btn small primary" data-org-action="resume-job">继续任务</button></div>`;
+    } else if (stateName === 'paused') {
+      banner = `<div class="banner warn"><span>任务已暂停${pauseReason ? `（${esc(orgPauseText(pauseReason))}）` : ''}。</span><button class="btn small primary" data-org-action="resume-job">继续任务</button></div>`;
+    } else if (stateName === 'rate-limited') {
+      banner = `<div class="banner warn">自动整理因 115 限流中断${throttleErrText ? `：${esc(throttleErrText)}` : ''}；稍后会按计划重试，也可手动重新扫描执行。</div>`;
+    }
+    const barHtml = barText
+      ? `<div class="progress ${pct == null ? 'org-indeterminate' : ''}"><span${pct == null ? '' : ` style="width:${Math.max(0, Math.min(100, pct))}%"`}></span></div><span class="small muted org-task-bar-text">${esc(barText)}</span>`
+      : '';
+    return `
+      <div class="card org-task-bar">
         <div class="org-task">
           <div class="org-task-head">
             <span class="org-task-title">当前任务</span>
@@ -1351,19 +1802,9 @@ function fmtSize(bytes) {
             <span class="small muted">${esc(phaseText)}${pauseReason && stateName !== 'paused' ? ` · ${esc(orgPauseText(pauseReason))}` : ''}${taskJobId ? ` · ${esc(taskJobId)}` : ''}</span>
             <span class="org-task-actions">${buttons.join('')}</span>
           </div>
-          ${barHtml}
+          <div class="org-task-bar-line">${barHtml}</div>
           ${banner}
-        </div>`;
-    }
-
-    return `
-      <div class="org-live card">
-        <div class="org-live-row">
-          <span class="org-live-title">限流状态</span>
-          <div class="org-pills">${chips.join('')}</div>
-          <button class="btn small ghost" data-org-go="settings" title="打开「风控与限流」设置">风控与限流设置 →</button>
         </div>
-        ${taskHtml}
       </div>`;
   }
 
@@ -1376,6 +1817,14 @@ function fmtSize(bytes) {
       if (liveEl.__orgHtml !== html) {
         liveEl.innerHTML = html;
         liveEl.__orgHtml = html;
+      }
+    }
+    const taskEl = $('#orgTaskBar');
+    if (taskEl) {
+      const html = orgTaskHtml();
+      if (taskEl.__orgHtml !== html) {
+        taskEl.innerHTML = html;
+        taskEl.__orgHtml = html;
       }
     }
     const depsEl = $('#orgDeps');
@@ -1394,6 +1843,14 @@ function fmtSize(bytes) {
         autoEl.__orgHtml = html;
       }
     }
+    const autoBadge = document.getElementById('orgAutoBadge');
+    if (autoBadge) {
+      const auto = (org.status && org.status.auto) || {};
+      const cb = document.getElementById('orgAutoEnabled');
+      const on = cb ? cb.checked : Boolean(auto.enabled);
+      if (!on) autoBadge.textContent = '未开启';
+      else if (auto.nextRunAt) autoBadge.textContent = `下次 ${orgTime(auto.nextRunAt)}`;
+    }
     orgRefreshSaveBar();
   }
 
@@ -1410,6 +1867,13 @@ function fmtSize(bytes) {
       return h && h.items && h.items.length ? ` <span class="count">${esc(h.items.length)}</span>` : '';
     }
     return '';
+  }
+
+  function orgSubtabsHtml() {
+    const cur = state.organize.subTab || 'basic';
+    return `<div class="org-subtabs" id="orgSubTabs" role="tablist">
+      ${ORG_SUBTABS.map((t) => `<button type="button" role="tab" class="org-subtab${cur === t.id ? ' active' : ''}" aria-selected="${cur === t.id ? 'true' : 'false'}" data-org-subtab="${t.id}">${esc(t.label)}</button>`).join('')}
+    </div>`;
   }
 
   function renderOrganize() {
@@ -1430,35 +1894,49 @@ function fmtSize(bytes) {
       body = orgSettingsHtml();
     }
     const tabsHtml = org.loaded
-      ? `<div class="tabs org-tabs" id="orgTabs">
-          ${ORG_TABS.map((t) => `<button data-org-tab="${t.id}" class="${tab === t.id ? 'active' : ''}">${esc(t.label)}${orgTabCountHtml(t.id)}</button>`).join('')}
+      ? `<div class="tabs org-tabs org-main-tabs" id="orgTabs" role="tablist">
+          ${ORG_TABS.map((t) => `<button type="button" role="tab" data-org-tab="${t.id}" class="${tab === t.id ? 'active' : ''}">${esc(t.label)}${orgTabCountHtml(t.id)}</button>`).join('')}
         </div>`
       : '';
     content.innerHTML = `
-      <div class="org-page" id="orgPage">
-        <div class="org-head">
-          <div class="org-head-main">
-            <h2>影视整理</h2>
-            <div class="small muted">识别来源文件夹中的电影 / 剧集，按模板重命名并移动或复制到「/电影」「/电视剧」；支持扫描预览、人工修正、自动整理。</div>
-          </div>
-          <div class="org-head-actions">
-            <button class="btn small" data-org-go="settings" title="打开「风控与限流」设置">风控与限流</button>
-            <button class="btn small" data-org-action="reload" ${org.loading ? 'disabled' : ''}>${org.loading ? '刷新中…' : '刷新'}</button>
+      <div class="org-page${state.organize.settingsDirty && org.subTab !== 'strategy' ? ' has-savebar' : ''}" id="orgPage">
+        <div class="card org-topbar">
+          <div class="org-topbar-left">${tabsHtml}</div>
+          <div class="org-topbar-right">
+            <div class="org-live-pills" id="orgLive">${orgLiveHtml()}</div>
+            <button type="button" class="icon-btn" data-org-action="reload" title="刷新影视整理" aria-label="刷新影视整理" ${org.loading ? 'disabled' : ''}>${icon('refresh')}</button>
           </div>
         </div>
         ${org.error ? `<div class="banner warn">加载失败：${esc(org.error)} <button class="btn small" data-org-action="reload">重试</button></div>` : ''}
         ${org.pollError && !org.error ? `<div class="banner warn">状态刷新失败：${esc(org.pollError)}（将继续自动重试）</div>` : ''}
-        <div id="orgLive">${orgLiveHtml()}</div>
+        <div id="orgTaskBar">${orgTaskHtml()}</div>
         <div id="orgDeps">${orgDepsHtml()}</div>
-        ${tabsHtml}
         <div id="orgTab">${body}</div>
       </div>`;
     const liveEl = $('#orgLive');
     if (liveEl) liveEl.__orgHtml = liveEl.innerHTML;
+    const taskEl = $('#orgTaskBar');
+    if (taskEl) taskEl.__orgHtml = taskEl.innerHTML;
     const depsEl = $('#orgDeps');
     if (depsEl) depsEl.__orgHtml = depsEl.innerHTML;
     const autoEl = document.getElementById('orgAutoStatus');
     if (autoEl) autoEl.__orgHtml = autoEl.innerHTML;
+    orgRefreshSaveBar();
+  }
+
+  function orgSwitchSubtab(sub) {
+    const org = state.organize;
+    if (!ORG_SUBTABS.some((t) => t.id === sub)) return;
+    org.subTab = sub;
+    $$('#orgSubTabs [data-org-subtab]').forEach((btn) => {
+      const active = btn.dataset.orgSubtab === sub;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    $$('#orgSettings [data-org-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.orgPanel !== sub;
+    });
+    orgRefreshSaveBar();
   }
 
   function orgRefreshPreview() {
@@ -1495,7 +1973,7 @@ function fmtSize(bytes) {
     if (!list.length) return '<span class="small muted">尚未选择来源文件夹</span>';
     return list.map((s, i) => {
       const label = orgSourceLabel(s);
-      return `<span class="tag plain org-chip" title="${esc(label)}">📁 ${esc(label)}<button type="button" class="org-chip-x" data-org-action="remove-source" data-org-index="${i}" title="移除来源">×</button></span>`;
+      return `<span class="tag plain org-chip" title="${esc(label)}">${icon('folder')} ${esc(label)}<button type="button" class="org-chip-x" data-org-action="remove-source" data-org-index="${i}" title="移除来源">×</button></span>`;
     }).join('');
   }
 
@@ -1512,18 +1990,19 @@ function fmtSize(bytes) {
   function orgTargetBoxHtml() {
     const target = state.organize.targetDraft || { cid: '0', name: '网盘根目录', path: '/' };
     const label = orgSourceLabel(target) || '/';
-    const rootTag = String(target.cid) === '0'
-      ? '<span class="tag plain">网盘根目录 /</span>'
-      : `<span class="tag ok">${esc(label)}</span>`;
+    const current = String(target.cid) === '0' ? '网盘根目录 /' : label;
     return `
       <div class="org-target-main">
-        <div class="org-field-label">整理目标根目录（可选，电影/剧集会放在其下的「电影」「电视剧」）</div>
-        <div class="org-target-paths">${rootTag}<span class="tag ok">${esc(label === '/' ? '/电影' : `${label}/电影`)}</span><span class="tag ok">${esc(label === '/' ? '/电视剧' : `${label}/电视剧`)}</span></div>
-        <div class="small muted">目标目录与文件名由「分类策略 + 命名模板」自动生成；分类可在扫描预览中逐条修正。来源不能与整理目标相同或互相包含。</div>
+        <div class="org-field-label">整理目标根目录</div>
+        <div class="org-target-line">
+          <span class="org-target-current${String(target.cid) === '0' ? '' : ' custom'}">${esc(current)}</span>
+          <span class="tag ok">${esc(label === '/' ? '/电影' : `${label}/电影`)}</span>
+          <span class="tag ok">${esc(label === '/' ? '/电视剧' : `${label}/电视剧`)}</span>
+        </div>
       </div>
       <div class="org-source-btns">
-        <button type="button" class="btn small primary" data-org-action="pick-target">选择目标…</button>
-        <button type="button" class="btn small ghost" data-org-action="reset-target-root" ${String(target.cid) === '0' ? 'disabled' : ''}>恢复网盘根目录</button>
+        <button type="button" class="btn" data-org-action="pick-target">选择目标...</button>
+        <button type="button" class="btn ghost btn-text" data-org-action="reset-target-root" ${String(target.cid) === '0' ? 'disabled' : ''}>恢复默认</button>
       </div>`;
   }
 
@@ -1554,13 +2033,15 @@ function fmtSize(bytes) {
   function orgCategoriesHtml(categories) {
     const names = orgCategoryNames(categories);
     if (!names.movie.length && !names.tv.length) return '';
-    const list = (arr) => (arr.length ? arr.map((n) => `<span class="tag plain">${esc(n)}</span>`).join('') : '<span class="small muted">（无）</span>');
+    const tones = ['tone-blue', 'tone-violet', 'tone-amber', 'tone-green'];
+    const list = (arr) => (arr.length
+      ? arr.map((n, i) => `<span class="tag plain org-cat-pill ${tones[i % tones.length]}">${esc(n)}</span>`).join('')
+      : '<span class="small muted">（无）</span>');
     return `
-      <details class="org-cats">
-        <summary>当前生效分类（电影 ${names.movie.length} 个 / 剧集 ${names.tv.length} 个）</summary>
-        <div class="org-cat-row"><span class="org-cat-key">电影</span><div class="org-chips">${list(names.movie)}</div></div>
-        <div class="org-cat-row"><span class="org-cat-key">剧集</span><div class="org-chips">${list(names.tv)}</div></div>
-      </details>`;
+      <div class="org-cat-preview" id="orgStrategyCats">
+        <div class="org-cat-row"><span class="org-cat-key">电影 (${names.movie.length})</span><div class="org-chips">${list(names.movie)}</div></div>
+        <div class="org-cat-row"><span class="org-cat-key">剧集 (${names.tv.length})</span><div class="org-chips">${list(names.tv)}</div></div>
+      </div>`;
   }
 
   function orgValidationLine(v) {
@@ -1624,36 +2105,42 @@ function fmtSize(bytes) {
     const loaded = typeof st.yaml === 'string';
     const busy = Boolean(org.strategyBusy);
     const yaml = org.strategyYaml != null ? org.strategyYaml : '';
+    const catsHtml = orgCategoriesHtml(st.categories || summary.categories);
     return `
       <section class="card org-card org-strategy" id="orgStrategyCard">
-        <div class="org-strategy-head">
-          <h3>二级分类策略</h3>
-          <div class="org-strategy-badges">
-            <span class="tag ${source === 'custom' ? 'warn' : 'plain'}" id="orgStrategySourceTag">来源：${source === 'custom' ? '自定义' : '内置'}</span>
-            <span class="tag ${effective === 'custom' ? 'warn' : 'plain'}" id="orgStrategyEffectiveTag">生效：${effective === 'custom' ? '自定义' : '内置'}</span>
-            <span class="tag ${ok ? 'ok' : 'danger'}" id="orgStrategyOkTag">${ok ? '校验通过' : '校验失败'}</span>
-            <span class="org-dirty" id="orgStrategyDirty" ${org.strategyDirty ? '' : 'hidden'}>● 有未保存修改</span>
+        <div class="org-strategy-toolbar">
+          <div class="org-strategy-title-wrap">
+            <div class="org-strategy-title">二级分类策略</div>
+            <div class="org-strategy-badges">
+              <span class="tag ${effective === 'custom' ? 'warn' : 'plain'}" id="orgStrategyEffectiveTag">生效：${effective === 'custom' ? '自定义' : '内置'}</span>
+              <span class="tag ${ok ? 'ok' : 'danger'}" id="orgStrategyOkTag">${ok ? '校验通过' : '校验失败'}</span>
+              <span class="org-dirty" id="orgStrategyDirty" ${org.strategyDirty ? '' : 'hidden'}>● 有未保存修改</span>
+            </div>
+          </div>
+          <div class="org-strategy-actions">
+            <button type="button" class="btn small" data-org-action="strategy-import" ${busy ? 'disabled' : ''}>导入 YAML</button>
+            <input type="file" id="orgStrategyFile" accept=".yaml,.yml,.txt,text/yaml,text/plain" hidden>
+            <button type="button" class="btn small" data-org-action="strategy-export">导出</button>
+            <button type="button" class="btn small" data-org-action="strategy-validate" ${busy ? 'disabled' : ''}>校验</button>
+            <button type="button" class="btn small danger-outline" data-org-action="strategy-reset" ${busy ? 'disabled' : ''}>恢复默认</button>
+            <button type="button" class="btn small primary" data-org-action="strategy-save" ${busy ? 'disabled' : ''}>保存策略</button>
           </div>
         </div>
-        <div class="hint">分类策略决定「/电影」「/电视剧」下的子分类目录与分类规则（YAML）。保存后旧的扫描预览会失效，需要重新扫描；自定义策略校验失败或读取失败时自动回退到内置策略。</div>
+        <div class="hint">分类策略决定「/电影」「/电视剧」下的子分类目录与分类规则；保存后旧扫描预览会失效，校验失败时自动回退内置策略。</div>
         ${!loaded && org.strategyError ? `<div class="banner warn">读取分类策略失败：${esc(org.strategyError)} <button type="button" class="btn small" data-org-action="strategy-reload">重新加载</button></div>` : ''}
         ${!loaded && !org.strategyError && !org.strategyBusy ? `<div class="banner warn">分类策略内容尚未加载。 <button type="button" class="btn small" data-org-action="strategy-reload">重新加载</button></div>` : ''}
         ${loaded && errors.length ? `<div class="banner warn"><b>当前自定义策略存在错误（已回退内置生效）：</b>${errors.map((e) => `<div class="org-result-line">${esc(orgValidationLine(e))}</div>`).join('')}</div>` : ''}
         ${warnings.length ? `<div class="banner warn"><b>策略警告（${warnings.length}）：</b>${warnings.map((w) => `<div class="org-result-line">${esc(orgValidationLine(w))}</div>`).join('')}</div>` : ''}
+        ${catsHtml ? `<div class="org-cats-block"><div class="org-field-label">生效分类预览</div>${catsHtml}</div>` : ''}
         <div class="field">
           <label>分类策略 YAML（可直接编辑，或导入 .yaml 文件；导入只填入文本框，不会自动保存）</label>
           <textarea id="orgStrategyYaml" class="org-yaml" rows="16" spellcheck="false" placeholder="加载中…" ${busy ? 'disabled' : ''}>${esc(yaml)}</textarea>
         </div>
-        <div class="org-strategy-actions">
-          <button type="button" class="btn small" data-org-action="strategy-import" ${busy ? 'disabled' : ''}>导入 YAML 文件</button>
-          <input type="file" id="orgStrategyFile" accept=".yaml,.yml,.txt,text/yaml,text/plain" hidden>
-          <button type="button" class="btn small" data-org-action="strategy-export">导出当前 YAML</button>
-          <button type="button" class="btn small" data-org-action="strategy-validate" ${busy ? 'disabled' : ''}>校验</button>
-          <button type="button" class="btn small primary" data-org-action="strategy-save" ${busy ? 'disabled' : ''}>保存策略</button>
-          <button type="button" class="btn small danger" data-org-action="strategy-reset" ${busy ? 'disabled' : ''}>恢复默认策略</button>
-        </div>
         <div id="orgStrategyResult">${orgStrategyResultHtml()}</div>
-        ${orgCategoriesHtml(st.categories || summary.categories)}
+        <div class="org-strategy-foot">
+          <span class="small muted">本页签使用右上角「保存策略」保存，与其它设置的底部保存条互不影响。</span>
+          ${source === 'custom' ? '<span class="tag warn">当前来源：自定义策略</span>' : ''}
+        </div>
       </section>`;
   }
 
@@ -1917,7 +2404,7 @@ function fmtSize(bytes) {
       chosen: isTarget ? { ...orgDefaultTargetDraft(org.settings) } : null,
     };
     openModal(`
-      <header><h2>${isTarget ? '选择整理目标文件夹' : '选择来源文件夹'}</h2><button type="button" class="btn ghost" data-close>✕</button></header>
+      <header><h2>${isTarget ? '选择整理目标文件夹' : '选择来源文件夹'}</h2><button type="button" class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
       <div class="body org-pick-body"><div id="orgPickerBox"><div class="small muted">正在加载目录…</div></div></div>
       <footer>
         <button type="button" class="btn" data-close>取消</button>
@@ -1954,7 +2441,7 @@ function fmtSize(bytes) {
   function orgPickSelectedListHtml(pick) {
     const list = Array.from(pick.selected.values());
     if (!list.length) return '<span class="small muted">尚未选择</span>';
-    return list.map((s) => `<span class="tag plain org-chip" title="${esc(s.path || s.name || s.cid)}">📁 ${esc(s.path || s.name || s.cid)}<button type="button" class="org-chip-x" data-org-pick-remove="${esc(s.cid)}" title="移除">×</button></span>`).join('');
+    return list.map((s) => `<span class="tag plain org-chip" title="${esc(s.path || s.name || s.cid)}">${icon('folder')} ${esc(s.path || s.name || s.cid)}<button type="button" class="org-chip-x" data-org-pick-remove="${esc(s.cid)}" title="移除">×</button></span>`).join('');
   }
 
   function orgRenderPicker() {
@@ -1983,7 +2470,7 @@ function fmtSize(bytes) {
         : pick.selected.has(id);
       return `
         <div class="org-pick-row${sel ? ' on' : ''}">
-          <button type="button" class="org-pick-name" data-org-pick-enter="${esc(id)}" data-org-pick-name="${esc(d.name || '')}" title="进入 ${esc(d.name || '')}">📁 <span>${esc(d.name || '(未命名)')}</span></button>
+          <button type="button" class="org-pick-name" data-org-pick-enter="${esc(id)}" data-org-pick-name="${esc(d.name || '')}" title="进入 ${esc(d.name || '')}">${icon('folder')} <span>${esc(d.name || '(未命名)')}</span></button>
           <span class="org-pick-actions">
             <button type="button" class="btn small ghost" data-org-pick-enter="${esc(id)}" data-org-pick-name="${esc(d.name || '')}">进入</button>
             <button type="button" class="btn small ${sel ? 'danger' : 'primary'}" data-org-pick-toggle="${esc(id)}" data-org-pick-name="${esc(d.name || '')}" ${forb ? `disabled title="${esc(forb)}"` : ''}>${isTarget ? (sel ? '当前目标' : '设为目标') : (sel ? '取消选择' : '选择')}</button>
@@ -2003,7 +2490,7 @@ function fmtSize(bytes) {
       ${pick.error ? `<div class="banner warn">加载目录失败：${esc(pick.error)} <button type="button" class="btn small" data-org-pick-refresh>重试</button></div>` : ''}
       <div class="org-pick-list">${pick.loading ? '<div class="small muted">正在加载目录…</div>' : (rows || '<div class="small muted">该目录下没有子目录。</div>')}</div>
       ${isTarget
-        ? `<div class="org-pick-selected"><div class="small muted">当前整理目标：</div><div class="org-chips">${pick.chosen ? `<span class="tag ok org-chip">📁 ${esc(pick.chosen.path || pick.chosen.name || '/')}</span>` : '<span class="small muted">尚未选择（默认网盘根目录）</span>'}</div></div>`
+        ? `<div class="org-pick-selected"><div class="small muted">当前整理目标：</div><div class="org-chips">${pick.chosen ? `<span class="tag ok org-chip">${icon('folder')} ${esc(pick.chosen.path || pick.chosen.name || '/')}</span>` : '<span class="small muted">尚未选择（默认网盘根目录）</span>'}</div></div>`
         : `<div class="org-pick-selected"><div class="small muted">已选来源（${pick.selected.size}）：</div><div class="org-chips" id="orgPickSelectedChips">${orgPickSelectedListHtml(pick)}</div></div>`}`;
   }
 
@@ -2137,6 +2624,7 @@ function fmtSize(bytes) {
       org.pick = null;
       closeModal(null);
       orgRefreshTargetBox();
+      orgMarkSettingsDirty();
       toast(`整理目标已设为 ${orgSourceLabel(org.targetDraft)}（保存设置后生效）`, 'ok');
       return;
     }
@@ -2164,6 +2652,7 @@ function fmtSize(bytes) {
     org.pick = null;
     closeModal(null);
     orgRefreshSourceChips();
+    orgMarkSettingsDirty();
     toast(chosen.length ? `已选择 ${chosen.length} 个来源文件夹（保存设置后生效）` : '已清空来源文件夹', 'ok');
   }
 
@@ -2182,24 +2671,47 @@ function fmtSize(bytes) {
     el.innerHTML = msg ? `<div class="banner warn">${esc(msg)}</div>` : '';
   }
 
-  function orgSaveNoticeText() {
+  function orgMarkSettingsDirty() {
     const org = state.organize;
-    const running = Boolean(org.status && org.status.activeJob);
-    if (running) return '当前有任务运行/暂停中：保存时只提交「自动整理」设置，其它修改请在任务结束后再保存。';
-    return '保存后旧的扫描预览会失效，需要重新扫描；TMDB Key / 代理留空不会覆盖已保存的值，清除请点对应「清除」按钮。';
+    org.settingsDirty = true;
+    orgRefreshSaveBar();
+  }
+
+  function orgDiscardSettings() {
+    const org = state.organize;
+    org.settingsDirty = false;
+    org.clearTmdbKey = false;
+    org.clearTmdbProxy = false;
+    org.settingsError = '';
+    org.sourceDraft = orgDefaultSourceDraft(org.settings || {});
+    org.targetDraft = orgDefaultTargetDraft(org.settings || {});
+    org.tmdbMeta = orgMetaFromSettings(org.settings || {});
+    if (state.view === 'organize' && org.tab === 'settings') {
+      const tabEl = document.getElementById('orgTab');
+      if (tabEl) tabEl.innerHTML = orgSettingsHtml();
+      orgRefreshTmdbUi();
+      orgSyncModeUi();
+      orgSyncAutoFields();
+      orgRefreshSaveBar();
+    }
+    toast('已放弃未保存的更改', 'ok');
   }
 
   function orgRefreshSaveBar() {
     const org = state.organize;
     if (!org || !org.settings) return;
     const running = Boolean(org.status && org.status.activeJob);
-    const notice = document.getElementById('orgSaveNotice');
-    if (notice) notice.textContent = orgSaveNoticeText();
+    const visible = Boolean(org.settingsDirty) && org.tab === 'settings' && org.subTab !== 'strategy';
+    const bar = document.getElementById('orgSaveBar');
+    if (bar) bar.hidden = !visible;
+    const page = document.getElementById('orgPage');
+    if (page) page.classList.toggle('has-savebar', visible);
     const btn = document.getElementById('orgSaveBtn');
-    if (btn) {
-      btn.disabled = Boolean(org.saveBusy);
-      btn.textContent = org.saveBusy ? '保存中…' : (running ? '保存自动整理设置' : '保存设置');
-    }
+    if (btn) btn.disabled = Boolean(org.saveBusy);
+    const btnText = document.getElementById('orgSaveBtnText');
+    if (btnText) btnText.textContent = org.saveBusy ? '保存中…' : '保存设置';
+    const btnShort = document.getElementById('orgSaveBtnShort');
+    if (btnShort) btnShort.textContent = org.saveBusy ? '保存中' : '保存';
     const note = document.getElementById('orgRunningNote');
     if (note) note.hidden = !running;
   }
@@ -2207,6 +2719,12 @@ function fmtSize(bytes) {
   function orgRefreshTmdbUi() {
     const org = state.organize;
     const meta = org.tmdbMeta || {};
+    const enabledEl = document.getElementById('orgTmdbEnabled');
+    const tmdbOn = enabledEl ? enabledEl.checked : true;
+    const bodyEl = document.getElementById('orgTmdbBody');
+    if (bodyEl) bodyEl.hidden = !tmdbOn;
+    const offEl = document.getElementById('orgTmdbOffNote');
+    if (offEl) offEl.hidden = tmdbOn;
     const keyHint = document.getElementById('orgTmdbKeyHint');
     if (keyHint) {
       if (org.clearTmdbKey) keyHint.innerHTML = '<span class="org-danger-text">保存后将清除已保存的 TMDB API Key。</span>';
@@ -2220,14 +2738,20 @@ function fmtSize(bytes) {
       else proxyHint.textContent = '未配置代理；留空表示不使用代理。';
     }
     const keyBtn = document.querySelector('[data-org-action="clear-tmdb-key"]');
-    if (keyBtn) keyBtn.textContent = org.clearTmdbKey ? '取消清除' : '清除';
+    if (keyBtn) {
+      keyBtn.classList.toggle('is-on', Boolean(org.clearTmdbKey));
+      keyBtn.title = org.clearTmdbKey ? '取消清除' : '清除已保存的 Key';
+    }
     const proxyBtn = document.querySelector('[data-org-action="clear-tmdb-proxy"]');
-    if (proxyBtn) proxyBtn.textContent = org.clearTmdbProxy ? '取消清除' : '清除';
+    if (proxyBtn) {
+      proxyBtn.classList.toggle('is-on', Boolean(org.clearTmdbProxy));
+      proxyBtn.title = org.clearTmdbProxy ? '取消清除' : '清除已保存的代理';
+    }
     const keyInput = document.getElementById('orgTmdbKey');
     if (keyInput) {
       keyInput.disabled = Boolean(org.clearTmdbKey);
       if (org.clearTmdbKey) keyInput.value = '';
-      keyInput.placeholder = meta.tmdbKeyConfigured ? `已配置（${meta.tmdbKeyMasked || '••••••••'}），留空保持不变` : '输入 TMDB API Key（v3）';
+      keyInput.placeholder = meta.tmdbKeyConfigured ? `已配置（${meta.tmdbKeyMasked || '••••••••'}），留空不覆盖已保存的 Key` : '输入 TMDB API Key（v3）';
     }
     const proxyInput = document.getElementById('orgTmdbProxy');
     if (proxyInput) {
@@ -2251,12 +2775,24 @@ function fmtSize(bytes) {
 
   function orgSyncAutoFields() {
     const sel = document.getElementById('orgAutoScheduleMode');
-    if (!sel) return;
-    const daily = sel.value !== 'interval';
+    const cb = document.getElementById('orgAutoEnabled');
+    const on = cb ? cb.checked : true;
+    const daily = !sel || sel.value !== 'interval';
     const tf = document.getElementById('orgAutoTimeField');
     const hf = document.getElementById('orgAutoHoursField');
     if (tf) tf.hidden = !daily;
     if (hf) hf.hidden = daily;
+    const body = document.getElementById('orgAutoBody');
+    if (body) body.hidden = !on;
+    const off = document.getElementById('orgAutoOffNote');
+    if (off) off.hidden = on;
+    const badge = document.getElementById('orgAutoBadge');
+    if (badge) {
+      if (!on) badge.textContent = '未开启';
+      else if (!daily) badge.textContent = `每 ${Number((document.getElementById('orgAutoHours') || {}).value) || 24} 小时`;
+      else badge.textContent = `每日 ${String((document.getElementById('orgAutoTime') || {}).value || '03:00')}`;
+      badge.className = `tag ${on ? 'ok' : 'plain'}`;
+    }
   }
 
   function orgSettingsHtml() {
@@ -2274,165 +2810,258 @@ function fmtSize(bytes) {
     const extensions = Array.isArray(s.extensions) ? s.extensions : [];
     const excludeWords = Array.isArray(s.excludeWords) ? s.excludeWords : [];
     const sources = org.sourceDraft || [];
+    const sub = ORG_SUBTABS.some((t) => t.id === org.subTab) ? org.subTab : 'basic';
+    const tmdbOn = meta.tmdbEnabled !== false && (s.metadata || {}).tmdbEnabled !== false;
+    const movieTpl = s.movieTemplate || ORG_DEFAULT_MOVIE_TEMPLATE;
+    const tvTpl = s.tvTemplate || ORG_DEFAULT_TV_TEMPLATE;
+    const lang = (s.metadata || {}).language || 'zh-CN';
+    const langOptions = [['zh-CN', '简体中文 (zh-CN)'], ['zh-TW', '繁體中文 (zh-TW)'], ['en-US', 'English (en-US)'], ['ja-JP', '日本語 (ja-JP)'], ['ko-KR', '한국어 (ko-KR)']];
+    if (lang && !langOptions.some(([v]) => v === lang)) langOptions.push([lang, lang]);
+    const autoBadge = !auto.enabled ? '未开启' : (schedMode === 'interval' ? `每 ${schedule.hours || 24} 小时` : `每日 ${schedule.time || '03:00'}`);
+    const srcBadge = (keys) => {
+      if (keys && keys.tmdbProxyConfigured) return '';
+      return '';
+    };
+    srcBadge();
     return `
       <div class="org-settings" id="orgSettings">
-        <div class="banner warn" id="orgRunningNote" ${running ? '' : 'hidden'}>当前有整理任务在运行或暂停中：设置页只能先保存「自动整理」相关选项；其它设置请等任务结束后再保存。</div>
-        <div class="org-settings-grid">
+        ${orgSubtabsHtml()}
+        <div class="org-running-note banner warn" id="orgRunningNote" ${running ? '' : 'hidden'}>当前有整理任务在运行或暂停中：保存时只提交「自动整理」设置，其它修改请等任务结束后再保存。</div>
+        <div id="orgSaveError" ${org.settingsError ? '' : 'hidden'}>${org.settingsError ? `<div class="banner warn">${esc(org.settingsError)}</div>` : ''}</div>
 
-          <section class="card wide org-card">
-            <h3>来源与目标</h3>
-            <div class="org-source-row">
-              <div class="org-source-main">
-                <div class="org-field-label">来源文件夹（可多选，最多 30 个）</div>
-                <div class="org-chips" id="orgSourceChips">${orgSourceChipsHtml()}</div>
-                <div class="small muted" id="orgSourceCount">${sources.length ? `已选择 ${sources.length} 个来源文件夹` : '尚未选择来源文件夹（保存前请至少选择一个）'}</div>
-              </div>
-              <div class="org-source-btns">
-                <button type="button" class="btn small primary" data-org-action="pick-source">选择目录…</button>
-              </div>
-            </div>
-            <div class="hint org-source-tips">
-              <div>来源限制：不能选择网盘根目录；不能选择「/电影」「/电视剧」或其子目录；不能与整理目标相同或互相包含；多个来源之间不能相同或互相包含；来源下的视频文件会被扫描并按设置整理（移动或复制）。</div>
-            </div>
-            <div class="org-target-box" id="orgTargetBox">${orgTargetBoxHtml()}</div>
-          </section>
-
-          <section class="card org-card">
-            <h3>整理方式与选项</h3>
-            <div class="org-mode-options">
-              <label class="org-radio ${mode === 'move' ? 'on' : ''}">
-                <input type="radio" name="orgMode" value="move" ${mode === 'move' ? 'checked' : ''}>
-                <span><b>移动（move）</b><span class="small muted">源文件从原目录移走并重命名，不额外占用空间。默认。</span></span>
-              </label>
-              <label class="org-radio ${mode === 'copy' ? 'on' : ''}">
-                <input type="radio" name="orgMode" value="copy" ${mode === 'copy' ? 'checked' : ''}>
-                <span><b>复制（copy）</b><span class="small muted">保留源文件，在目标目录生成一份新文件；会多占一份空间。</span></span>
-              </label>
-            </div>
-            <div class="banner warn" id="orgCopyHint" ${mode === 'copy' ? '' : 'hidden'}>复制模式会在网盘里多占一份与来源视频等大的空间，请确认剩余容量充足。</div>
-            <div class="org-opt-grid">
-              <div class="field">
-                <label>媒体类型</label>
-                <div class="org-radio-inline">
-                  <label class="check-inline"><input type="radio" name="orgMediaTypes" value="all" ${mediaTypes === 'all' ? 'checked' : ''}> 全部</label>
-                  <label class="check-inline"><input type="radio" name="orgMediaTypes" value="movie" ${mediaTypes === 'movie' ? 'checked' : ''}> 仅电影</label>
-                  <label class="check-inline"><input type="radio" name="orgMediaTypes" value="tv" ${mediaTypes === 'tv' ? 'checked' : ''}> 仅剧集</label>
+        <div class="org-subpanel" data-org-panel="basic" ${sub === 'basic' ? '' : 'hidden'}>
+          <div class="org-sub-stack">
+            <section class="card org-card">
+              <div class="org-card-head">
+                <div class="org-card-title">来源与目标目录
+                  <span class="strm-help" tabindex="0" title="来源限制：不能选择网盘根目录；不能选择「/电影」「/电视剧」或其子目录；不能与整理目标相同或互相包含；多个来源之间不能相同或互相包含；来源下的视频文件会被扫描并按设置整理（移动或复制）。">?</span>
                 </div>
               </div>
-              <label class="check-inline org-check"><input type="checkbox" id="orgCategoryEnabled" ${s.categoryEnabled !== false ? 'checked' : ''}> 启用分类（按分类策略归入子分类目录）</label>
-              <label class="check-inline org-check"><input type="checkbox" id="orgOverwrite" ${s.overwrite ? 'checked' : ''}> 允许覆盖目标位置已存在的同名文件</label>
-              <div class="hint">覆盖开关默认关闭：关闭时，目标已存在同名文件会标记为「冲突」并跳过；开启后新文件会覆盖旧文件，旧文件进入 115 网盘回收站（可在回收站恢复）。开启保存时会再次确认。</div>
-            </div>
-          </section>
+              <div class="org-field-block">
+                <div class="org-field-label-row">
+                  <span class="org-field-label">来源目录（最多 30 个）</span>
+                  <span class="small muted" id="orgSourceCount">${sources.length ? `已选择 ${sources.length} 个来源文件夹` : '尚未选择来源文件夹'}</span>
+                </div>
+                <div class="org-chips" id="orgSourceChips">${orgSourceChipsHtml()}</div>
+                <div class="org-field-actions">
+                  <button type="button" class="btn" data-org-action="pick-source">${icon('folderPlus')}添加来源</button>
+                </div>
+                <div class="hint">不可选根目录或目标目录，多来源不可互相包含</div>
+              </div>
+              <div class="org-target-box" id="orgTargetBox">${orgTargetBoxHtml()}</div>
+            </section>
 
-          <section class="card org-card">
-            <h3>过滤规则</h3>
-            <div class="field">
-              <label>视频扩展名（逗号或空格分隔；自动补点）</label>
-              <textarea id="orgExtensions" rows="2" spellcheck="false">${esc(extensions.join(', '))}</textarea>
-            </div>
-            <div class="field">
-              <label>排除词（每行一个或逗号分隔；文件名/路径包含则跳过，不区分大小写）</label>
-              <textarea id="orgExcludeWords" rows="2" spellcheck="false">${esc(excludeWords.join('\n'))}</textarea>
-            </div>
-            <div class="org-num-row">
-              <div class="field"><label>最小大小（MB）</label><input id="orgMinSizeMB" type="number" min="0" step="1" value="${esc(s.minSizeMB != null ? s.minSizeMB : 50)}"></div>
-              <div class="field"><label>最大扫描深度</label><input id="orgMaxDepth" type="number" min="1" max="30" step="1" value="${esc(s.maxDepth != null ? s.maxDepth : 10)}"></div>
-              <div class="field"><label>最大视频数</label><input id="orgMaxItems" type="number" min="1" max="10000" step="1" value="${esc(s.maxItems != null ? s.maxItems : 2000)}"></div>
-            </div>
-            <div class="hint">小于最小大小的视频（预告、样片等）会被过滤；超过最大视频数时扫描会失败并提示，请缩小来源或调大上限。</div>
-          </section>
+            <section class="card org-card">
+              <div class="org-card-head"><div class="org-card-title">整理方式与选项</div></div>
+              <div class="org-mode-options">
+                <label class="org-radio ${mode === 'move' ? 'on' : ''}">
+                  <input type="radio" name="orgMode" value="move" ${mode === 'move' ? 'checked' : ''}>
+                  <span><b>移动 move</b><span class="small muted">源文件从原目录移走并重命名，不额外占用空间。默认。</span></span>
+                </label>
+                <label class="org-radio ${mode === 'copy' ? 'on' : ''}">
+                  <input type="radio" name="orgMode" value="copy" ${mode === 'copy' ? 'checked' : ''}>
+                  <span><b>复制 copy</b><span class="small muted">保留源文件，在目标目录生成一份新文件；会多占一份空间。</span></span>
+                </label>
+              </div>
+              <div class="banner warn" id="orgCopyHint" ${mode === 'copy' ? '' : 'hidden'}>复制模式会在网盘里多占一份与来源视频等大的空间，请确认剩余容量充足。</div>
+              <div class="strm-field">
+                <label>媒体类型</label>
+                <div class="org-seg" role="radiogroup" aria-label="媒体类型">
+                  <label class="org-seg-item"><input type="radio" name="orgMediaTypes" value="all" ${mediaTypes === 'all' ? 'checked' : ''}><span>全部</span></label>
+                  <label class="org-seg-item"><input type="radio" name="orgMediaTypes" value="movie" ${mediaTypes === 'movie' ? 'checked' : ''}><span>仅电影</span></label>
+                  <label class="org-seg-item"><input type="radio" name="orgMediaTypes" value="tv" ${mediaTypes === 'tv' ? 'checked' : ''}><span>仅剧集</span></label>
+                </div>
+              </div>
+              <div class="play-switch-list">
+                <div class="play-switch-row">
+                  <div class="play-switch-main">
+                    <div class="play-switch-title">启用分类</div>
+                    <div class="hint">按分类策略归入「/电影」「/电视剧」下的二级分类目录</div>
+                  </div>
+                  <label class="switch" title="启用分类"><input type="checkbox" id="orgCategoryEnabled" ${s.categoryEnabled !== false ? 'checked' : ''} aria-label="启用分类"><span class="switch-track"></span></label>
+                </div>
+                <div class="play-switch-row">
+                  <div class="play-switch-main">
+                    <div class="play-switch-title">允许覆盖同名文件</div>
+                    <div class="hint">开启后旧文件移入 115 网盘回收站（可在回收站恢复）；关闭时同名文件标记为「冲突」并跳过</div>
+                  </div>
+                  <label class="switch" title="允许覆盖同名文件"><input type="checkbox" id="orgOverwrite" ${s.overwrite ? 'checked' : ''} aria-label="允许覆盖同名文件"><span class="switch-track"></span></label>
+                </div>
+              </div>
+            </section>
 
-          <section class="card wide org-card">
-            <h3>命名模板</h3>
-            <div class="org-template-grid">
-              <div class="field">
-                <div class="org-field-head"><label for="orgMovieTemplate">电影模板</label><button type="button" class="btn small ghost" data-org-action="reset-movie-template">恢复默认</button></div>
-                <textarea id="orgMovieTemplate" class="org-template" rows="3" spellcheck="false">${esc(s.movieTemplate || ORG_DEFAULT_MOVIE_TEMPLATE)}</textarea>
+            <section class="card org-card org-collapsible${org.filterOpen ? ' open' : ''}" id="orgFilterCard">
+              <div class="org-card-head org-collapse-head strm-collapse-head" data-org-action="toggle-org-filters" role="button" tabindex="0" aria-expanded="${org.filterOpen ? 'true' : 'false'}">
+                <div>
+                  <div class="org-card-title">过滤规则</div>
+                  <div class="org-card-sub">控制扫描的视频类型、体积与数量上限</div>
+                </div>
+                <div class="strm-collapse-right">
+                  <span class="strm-summary" id="orgFilterSummary">${esc(orgFilterSummaryText())}</span>
+                  <span class="strm-chevron">${icon('chevronDown')}</span>
+                </div>
               </div>
-              <div class="field">
-                <div class="org-field-head"><label for="orgTvTemplate">剧集模板</label><button type="button" class="btn small ghost" data-org-action="reset-tv-template">恢复默认</button></div>
-                <textarea id="orgTvTemplate" class="org-template" rows="3" spellcheck="false">${esc(s.tvTemplate || ORG_DEFAULT_TV_TEMPLATE)}</textarea>
+              <div class="org-collapse-body strm-collapse-body" id="orgFilterBody" ${org.filterOpen ? '' : 'hidden'}>
+                <div class="org-filter-grid">
+                  <div class="field">
+                    <label for="orgExtensions">视频扩展名</label>
+                    <textarea id="orgExtensions" rows="2" spellcheck="false" placeholder="mkv, mp4, ts">${esc(extensions.join(', '))}</textarea>
+                  </div>
+                  <div class="field">
+                    <label for="orgExcludeWords">排除词</label>
+                    <textarea id="orgExcludeWords" rows="2" spellcheck="false" placeholder="sample&#10;trailer">${esc(excludeWords.join('\n'))}</textarea>
+                  </div>
+                </div>
+                <div class="org-filter-nums">
+                  <div class="strm-field">
+                    <label for="orgMinSizeMB">最小大小</label>
+                    <div class="strm-input-unit"><input id="orgMinSizeMB" type="number" min="0" step="1" value="${esc(s.minSizeMB != null ? s.minSizeMB : 50)}" /><span>MB</span></div>
+                  </div>
+                  <div class="strm-field">
+                    <label for="orgMaxDepth">最大扫描深度</label>
+                    <div class="strm-input-unit"><input id="orgMaxDepth" type="number" min="1" max="30" step="1" value="${esc(s.maxDepth != null ? s.maxDepth : 10)}" /><span>层</span></div>
+                  </div>
+                  <div class="strm-field">
+                    <label for="orgMaxItems">最大视频数</label>
+                    <div class="strm-input-unit"><input id="orgMaxItems" type="number" min="1" max="10000" step="1" value="${esc(s.maxItems != null ? s.maxItems : 2000)}" /><span>个</span></div>
+                  </div>
+                </div>
+                <div class="hint">小于最小大小的视频会被过滤；超过最大视频数时扫描会失败并提示，请缩小来源或调大上限。</div>
               </div>
-            </div>
-            <div class="small muted">模板用 <code>/</code> 分隔目录与文件名；支持 <code>{{变量}}</code> 与 <code>{% if 变量 %}…{% endif %}</code> 条件。常用变量：</div>
-            ${orgTemplateVarsHtml()}
-          </section>
-
-          <section class="card org-card">
-            <h3>TMDB 识别</h3>
-            <label class="check-inline org-check"><input type="checkbox" id="orgTmdbEnabled" ${meta.tmdbEnabled !== false && (s.metadata || {}).tmdbEnabled !== false ? 'checked' : ''}> 启用 TMDB 识别（关闭后仅按文件名解析）</label>
-            <div class="field">
-              <label for="orgTmdbKey">TMDB API Key（v3） <a class="org-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">申请 / 查看 API Key ↗</a></label>
-              <div class="org-input-row">
-                <input id="orgTmdbKey" type="password" autocomplete="new-password" placeholder="${meta.tmdbKeyConfigured ? `已配置（${esc(meta.tmdbKeyMasked || '••••••••')}），留空保持不变` : '输入 TMDB API Key（v3）'}">
-                ${meta.tmdbKeyConfigured ? '<button type="button" class="btn small" data-org-action="clear-tmdb-key">清除</button>' : ''}
-              </div>
-              <div class="hint" id="orgTmdbKeyHint">${meta.tmdbKeyConfigured ? `当前已配置：<code>${esc(meta.tmdbKeyMasked || '••••••••')}</code>；输入新值会覆盖，留空保持不变。` : '尚未配置；还没有 Key？点击上方「申请 / 查看 API Key」登录 TMDB 免费申请 v3 Key。'}</div>
-            </div>
-            <div class="field">
-              <label for="orgTmdbBase">API 地址</label>
-              <input id="orgTmdbBase" value="${esc((s.metadata || {}).tmdbBase || 'https://api.themoviedb.org/3')}" placeholder="https://api.themoviedb.org/3">
-            </div>
-            <div class="field">
-              <label for="orgTmdbProxy">代理（http/https URL，明文显示，可带账号密码；可留空）</label>
-              <div class="org-input-row">
-                <input id="orgTmdbProxy" type="text" autocomplete="off" placeholder="如 http://127.0.0.1:7890（留空不使用）" value="${esc(meta.tmdbProxy || '')}">
-                ${meta.tmdbProxyConfigured ? '<button type="button" class="btn small" data-org-action="clear-tmdb-proxy">清除</button>' : ''}
-              </div>
-              <div class="hint" id="orgTmdbProxyHint">${meta.tmdbProxyConfigured ? '当前代理已明文填入上方输入框，可直接修改；点「清除」后保存可删除。' : '未配置代理；留空表示不使用代理。'}</div>
-            </div>
-            <div class="field">
-              <label for="orgTmdbLanguage">语言</label>
-              <input id="orgTmdbLanguage" value="${esc((s.metadata || {}).language || 'zh-CN')}" placeholder="zh-CN">
-            </div>
-            <div class="org-test-row">
-              <button type="button" class="btn small" data-org-action="tmdb-test">测试连接（用当前表单值，不自动保存）</button>
-            </div>
-            <div id="orgTmdbTestResult">${orgTmdbTestHtml()}</div>
-          </section>
-
-          <section class="card org-card">
-            <h3>自动整理</h3>
-            <label class="check-inline org-check"><input type="checkbox" id="orgAutoEnabled" ${auto.enabled ? 'checked' : ''}> 启用自动整理定时任务</label>
-            <div class="field">
-              <label for="orgAutoMode">自动模式</label>
-              <select id="orgAutoMode">
-                <option value="preview" ${autoMode === 'preview' ? 'selected' : ''}>仅预览（按调度扫描生成计划，不执行）</option>
-                <option value="execute-high-confidence" ${autoMode === 'execute-high-confidence' ? 'selected' : ''}>自动执行高置信度条目（ready 且无覆盖、无待确认）</option>
-              </select>
-            </div>
-            <div class="org-num-row">
-              <div class="field">
-                <label for="orgAutoScheduleMode">调度方式</label>
-                <select id="orgAutoScheduleMode">
-                  <option value="daily" ${schedMode === 'daily' ? 'selected' : ''}>每日定时</option>
-                  <option value="interval" ${schedMode === 'interval' ? 'selected' : ''}>固定间隔</option>
-                </select>
-              </div>
-              <div class="field" id="orgAutoTimeField" ${schedMode === 'daily' ? '' : 'hidden'}>
-                <label for="orgAutoTime">每日时间</label>
-                <input id="orgAutoTime" type="time" value="${esc(schedule.time || '03:00')}">
-              </div>
-              <div class="field" id="orgAutoHoursField" ${schedMode === 'interval' ? '' : 'hidden'}>
-                <label for="orgAutoHours">间隔（小时，1-168）</label>
-                <input id="orgAutoHours" type="number" min="1" max="168" step="1" value="${esc(schedule.hours != null ? schedule.hours : 24)}">
-              </div>
-            </div>
-            <div class="hint">自动整理按调度在后台扫描来源；「自动执行高置信度」只会执行 ready 且无覆盖、无待确认的条目，其余留在预览中等待人工确认。限流时自动任务会自动暂停/中断并按计划重试。</div>
-            <div class="org-auto-status" id="orgAutoStatus">${orgAutoStatusHtml()}</div>
-          </section>
-        </div>
-
-        <div class="org-savebar" id="orgSaveBar">
-          <div class="org-savebar-info">
-            <div class="small muted" id="orgSaveNotice">${esc(orgSaveNoticeText())}</div>
-            <div id="orgSaveError" ${org.settingsError ? '' : 'hidden'}>${org.settingsError ? `<div class="banner warn">${esc(org.settingsError)}</div>` : ''}</div>
+            </section>
           </div>
-          <button type="button" class="btn primary" id="orgSaveBtn" data-org-action="save-settings" ${saveBusy ? 'disabled' : ''}>${saveBusy ? '保存中…' : (running ? '保存自动整理设置' : '保存设置')}</button>
         </div>
 
-        ${orgStrategyCardHtml()}
+        <div class="org-subpanel" data-org-panel="tmdb" ${sub === 'tmdb' ? '' : 'hidden'}>
+          <div class="org-sub-stack">
+            <section class="card org-card" id="orgTmdbCard">
+              <div class="strm-card-head">
+                <div>
+                  <div class="org-card-title">TMDB 识别</div>
+                  <div class="org-card-sub">启用后按 TMDB 识别片名、年份与分集信息；关闭后仅按文件名解析</div>
+                </div>
+                <label class="switch" title="启用 TMDB 识别">
+                  <input type="checkbox" id="orgTmdbEnabled" ${tmdbOn ? 'checked' : ''} aria-label="启用 TMDB 识别" />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+              <div id="orgTmdbBody" class="org-tmdb-body" ${tmdbOn ? '' : 'hidden'}>
+                <div class="org-form-grid2">
+                  <div class="field">
+                    <label for="orgTmdbKey">TMDB API Key（v3） <a class="org-link" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">申请 / 查看 Key ↗</a></label>
+                    <div class="org-input-clear">
+                      <input id="orgTmdbKey" type="password" autocomplete="new-password" placeholder="${meta.tmdbKeyConfigured ? `已配置（${esc(meta.tmdbKeyMasked || '••••••••')}），留空不覆盖已保存的 Key` : '输入 TMDB API Key（v3）'}">
+                      ${meta.tmdbKeyConfigured ? '<button type="button" class="org-clear-btn" data-org-action="clear-tmdb-key" title="清除已保存的 Key" aria-label="清除已保存的 Key">×</button>' : ''}
+                    </div>
+                    <div class="hint" id="orgTmdbKeyHint">${meta.tmdbKeyConfigured ? `当前已配置：<code>${esc(meta.tmdbKeyMasked || '••••••••')}</code>；输入新值会覆盖，留空保持不变。` : '尚未配置；还没有 Key？点击上方「申请 / 查看 Key」登录 TMDB 免费申请 v3 Key。'}</div>
+                  </div>
+                  <div class="field">
+                    <label for="orgTmdbLanguage">首选语言</label>
+                    <select id="orgTmdbLanguage">
+                      ${langOptions.map(([v, label]) => `<option value="${esc(v)}" ${v === lang ? 'selected' : ''}>${esc(label)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="orgTmdbBase">API 地址</label>
+                    <input id="orgTmdbBase" value="${esc((s.metadata || {}).tmdbBase || 'https://api.themoviedb.org/3')}" placeholder="https://api.themoviedb.org/3">
+                  </div>
+                  <div class="field">
+                    <label for="orgTmdbProxy">代理地址</label>
+                    <div class="org-input-clear">
+                      <input id="orgTmdbProxy" type="text" autocomplete="off" placeholder="http://127.0.0.1:7890，留空不使用" value="${esc(meta.tmdbProxy || '')}">
+                      ${meta.tmdbProxyConfigured ? '<button type="button" class="org-clear-btn" data-org-action="clear-tmdb-proxy" title="清除已保存的代理" aria-label="清除已保存的代理">×</button>' : ''}
+                    </div>
+                    <div class="hint" id="orgTmdbProxyHint">${meta.tmdbProxyConfigured ? '当前代理已明文填入上方输入框，可直接修改；清除后保存可删除。' : '未配置代理；留空表示不使用代理。'}</div>
+                  </div>
+                </div>
+                <div class="org-test-row">
+                  <button type="button" class="btn small" data-org-action="tmdb-test">测试连接（用当前表单值，不自动保存）</button>
+                </div>
+                <div id="orgTmdbTestResult">${orgTmdbTestHtml()}</div>
+              </div>
+              <div class="org-disabled-note" id="orgTmdbOffNote" ${tmdbOn ? 'hidden' : ''}>当前仅按文件名解析（未启用 TMDB 识别）。</div>
+            </section>
+
+            <section class="card org-card" id="orgAutoCard">
+              <div class="strm-card-head">
+                <div>
+                  <div class="org-card-title">自动整理定时任务 <span class="tag ${auto.enabled ? 'ok' : 'plain'}" id="orgAutoBadge">${esc(autoBadge)}</span></div>
+                  <div class="org-card-sub">按计划在后台扫描来源；高置信度条目可自动执行</div>
+                </div>
+                <label class="switch" title="启用自动整理">
+                  <input type="checkbox" id="orgAutoEnabled" ${auto.enabled ? 'checked' : ''} aria-label="启用自动整理" />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+              <div id="orgAutoBody" class="org-auto-body" ${auto.enabled ? '' : 'hidden'}>
+                <div class="org-auto-grid">
+                  <div class="field">
+                    <label for="orgAutoMode">自动模式</label>
+                    <select id="orgAutoMode">
+                      <option value="preview" ${autoMode === 'preview' ? 'selected' : ''}>仅预览（只生成计划不执行）</option>
+                      <option value="execute-high-confidence" ${autoMode === 'execute-high-confidence' ? 'selected' : ''}>自动执行高置信度</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="orgAutoScheduleMode">调度方式</label>
+                    <select id="orgAutoScheduleMode">
+                      <option value="daily" ${schedMode === 'daily' ? 'selected' : ''}>每日定时</option>
+                      <option value="interval" ${schedMode === 'interval' ? 'selected' : ''}>固定间隔</option>
+                    </select>
+                  </div>
+                  <div class="field" id="orgAutoTimeField" ${schedMode === 'daily' ? '' : 'hidden'}>
+                    <label for="orgAutoTime">每日时间</label>
+                    <input id="orgAutoTime" type="time" value="${esc(schedule.time || '03:00')}">
+                  </div>
+                  <div class="field" id="orgAutoHoursField" ${schedMode === 'interval' ? '' : 'hidden'}>
+                    <label for="orgAutoHours">间隔</label>
+                    <div class="strm-input-unit"><input id="orgAutoHours" type="number" min="1" max="168" step="1" value="${esc(schedule.hours != null ? schedule.hours : 24)}" /><span>小时</span></div>
+                  </div>
+                </div>
+                <div class="hint">自动执行只处理 ready 且无覆盖、无待确认的条目，其余留在预览中等待人工确认；触发 115 限流会自动暂停或中断并按计划重试。</div>
+                <div class="org-auto-status" id="orgAutoStatus">${orgAutoStatusHtml()}</div>
+              </div>
+              <div class="org-disabled-note" id="orgAutoOffNote" ${auto.enabled ? 'hidden' : ''}>自动整理未开启；打开右侧开关后可配置自动模式与调度时间。</div>
+            </section>
+          </div>
+        </div>
+
+        <div class="org-subpanel" data-org-panel="templates" ${sub === 'templates' ? '' : 'hidden'}>
+          <section class="card org-card">
+            <div class="org-card-head">
+              <div class="org-card-title">命名模板</div>
+              <div class="org-card-sub">模板用 <code>/</code> 分隔目录与文件名，支持 <code>{{变量}}</code> 与 <code>{% if 变量 %}…{% endif %}</code> 条件</div>
+            </div>
+            <div class="org-template-grid">
+              <div class="field org-tpl-block">
+                <div class="org-field-head"><label for="orgMovieTemplate">电影模板</label><button type="button" class="btn small ghost" data-org-action="reset-movie-template">恢复默认</button></div>
+                <textarea id="orgMovieTemplate" class="org-template" rows="4" spellcheck="false">${esc(movieTpl)}</textarea>
+                <div class="org-tpl-preview" id="orgMoviePreview">${esc(orgTemplatePreviewText(movieTpl, 'movie'))}</div>
+              </div>
+              <div class="field org-tpl-block">
+                <div class="org-field-head"><label for="orgTvTemplate">剧集模板</label><button type="button" class="btn small ghost" data-org-action="reset-tv-template">恢复默认</button></div>
+                <textarea id="orgTvTemplate" class="org-template" rows="4" spellcheck="false">${esc(tvTpl)}</textarea>
+                <div class="org-tpl-preview" id="orgTvPreview">${esc(orgTemplatePreviewText(tvTpl, 'tv'))}</div>
+              </div>
+            </div>
+            <div class="org-vars-block">
+              <div class="org-field-label">常用变量 <span class="small muted">点击插入到当前聚焦的模板光标处</span></div>
+              ${orgTemplateVarsHtml()}
+            </div>
+          </section>
+        </div>
+
+        <div class="org-subpanel" data-org-panel="strategy" ${sub === 'strategy' ? '' : 'hidden'}>
+          ${orgStrategyCardHtml()}
+        </div>
+
+        <div class="strm-savebar org-savebar" id="orgSaveBar" ${org.settingsDirty && sub !== 'strategy' ? '' : 'hidden'}>
+          <div class="strm-savebar-info"><span class="strm-save-dot"></span><span id="orgSaveNotice"><span class="only-desktop">配置已修改（保存后需重新扫描预览）</span><span class="only-mobile">有未保存修改</span></span></div>
+          <div class="strm-savebar-actions">
+            <button type="button" class="btn ghost" data-org-action="discard-settings"><span class="only-desktop">放弃更改</span><span class="only-mobile">放弃</span></button>
+            <button type="button" class="btn primary" id="orgSaveBtn" data-org-action="save-settings" ${saveBusy ? 'disabled' : ''}><span id="orgSaveBtnText" class="only-desktop">${saveBusy ? '保存中…' : '保存设置'}</span><span id="orgSaveBtnShort" class="only-mobile">${saveBusy ? '保存中' : '保存'}</span></button>
+          </div>
+        </div>
       </div>`;
   }
 
@@ -2567,6 +3196,7 @@ function fmtSize(bytes) {
       org.clearTmdbKey = false;
       org.clearTmdbProxy = false;
       org.settingsError = '';
+      org.settingsDirty = false;
       org.history = { loaded: false, loading: false, error: '', items: [], detailId: '', detail: null, detailLoading: false, detailError: '' };
       org.saveBusy = false;
       await loadOrganize({ forceStrategy: true });
@@ -2591,9 +3221,9 @@ function fmtSize(bytes) {
     if (t.error) return `<div class="banner warn">测试失败：${esc(t.error)}</div>`;
     const r = t.result || {};
     if (r.ok) {
-      return `<div class="banner ok">✓ ${esc(r.message || 'TMDB 连接成功')}${r.latencyMs != null ? `（${esc(r.latencyMs)} ms）` : ''}${r.source ? ` · 来源：${esc(r.source)}` : ''}</div>`;
+      return `<div class="banner ok">${icon('check')} ${esc(r.message || 'TMDB 连接成功')}${r.latencyMs != null ? `（${esc(r.latencyMs)} ms）` : ''}${r.source ? ` · 来源：${esc(r.source)}` : ''}</div>`;
     }
-    return `<div class="banner warn">✗ 连接失败：${esc(r.message || r.error || '未知错误')}${r.code ? ` [${esc(r.code)}]` : ''}${r.detail ? `（${esc(r.detail)}）` : ''}</div>`;
+    return `<div class="banner warn">${icon('x')} 连接失败：${esc(r.message || r.error || '未知错误')}${r.code ? ` [${esc(r.code)}]` : ''}${r.detail ? `（${esc(r.detail)}）` : ''}</div>`;
   }
 
   function orgRefreshTmdbTest() {
@@ -2635,7 +3265,10 @@ function fmtSize(bytes) {
     const el = document.getElementById(id);
     if (!el) return;
     el.value = which === 'tv' ? ORG_DEFAULT_TV_TEMPLATE : ORG_DEFAULT_MOVIE_TEMPLATE;
+    state.organize.lastTemplateId = id;
     el.focus();
+    orgUpdateTemplatePreview();
+    orgMarkSettingsDirty();
     toast(`${which === 'tv' ? '剧集' : '电影'}模板已恢复默认（尚未保存）`, 'ok');
   }
 
@@ -2957,7 +3590,7 @@ function fmtSize(bytes) {
         <td class="org-col-check">
           ${selectable
             ? `<input type="checkbox" data-org-select="${esc(id)}" ${checked ? 'checked' : ''} ${canPick ? '' : 'disabled'} aria-label="选择条目">`
-            : `<span class="org-lock" title="${esc(isExcluded ? '已排除，不参与执行；可点「恢复自动」撤销' : '冲突条目不可选择；请先修正目标位置或排除')}">${isExcluded ? '🚫' : '⛔'}</span>`}
+            : `<span class="org-lock" title="${esc(isExcluded ? '已排除，不参与执行；可点「恢复自动」撤销' : '冲突条目不可选择；请先修正目标位置或排除')}">${icon('lock')}</span>`}
         </td>
         <td class="org-col-src">
           <div class="org-src-name" title="${esc(it.sourceName || '')}">${esc(it.sourceName || '（无文件名）')}</div>
@@ -2994,7 +3627,7 @@ function fmtSize(bytes) {
         </td>
         <td class="org-col-status">
           ${orgItemStatusTag(it.status)}
-          ${conflictText ? `<div class="small org-danger-text org-conflict-text">⚠ ${esc(conflictText)}</div>` : ''}
+          ${conflictText ? `<div class="small org-danger-text org-conflict-text">${icon('alert')} ${esc(conflictText)}</div>` : ''}
           ${ow && it.status !== 'excluded' ? '<div class="small org-danger-text">覆盖旧文件（进回收站）</div>' : ''}
           ${errText ? `<div class="small org-danger-text">${esc(errText)}</div>` : ''}
           ${resultNote && !errText ? `<div class="small muted">${esc(resultNote)}</div>` : ''}
@@ -3229,7 +3862,7 @@ function fmtSize(bytes) {
     h.detailError = '';
     h.detailLoading = true;
     const box = openModal(`
-      <header><h2>任务详情 <span class="mono small">${esc(id)}</span></h2><button type="button" class="btn ghost" data-close>✕</button></header>
+      <header><h2>任务详情 <span class="mono small">${esc(id)}</span></h2><button type="button" class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
       <div class="body org-detail-body" id="orgHistoryDetailBody"><div class="loading">正在加载任务详情…</div></div>
       <footer>
         <button type="button" class="btn" data-close>关闭</button>
@@ -3349,7 +3982,7 @@ function fmtSize(bytes) {
     const conflictText = orgItemConflictText(it);
     org.editingId = String(it.id);
     const box = openModal(`
-      <header><h2>修正条目 <span class="mono small">${esc(it.sourceName || '')}</span></h2><button type="button" class="btn ghost" data-close>✕</button></header>
+      <header><h2>修正条目 <span class="mono small">${esc(it.sourceName || '')}</span></h2><button type="button" class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
       <div class="body org-edit-body">
         <div class="org-edit-src small muted">源文件：${esc(it.sourceRelPath || it.sourceName || '')}${it.sourceName ? ` · 文件名：${esc(it.sourceName)}` : ''}</div>
         ${it.conflict ? `<div class="banner warn">当前冲突：${esc(conflictText)}（修正目标目录/文件名或排除后自动重新检查）</div>` : ''}
@@ -3834,6 +4467,7 @@ function fmtSize(bytes) {
       case 'reset-target-root':
         org.targetDraft = { cid: '0', name: '网盘根目录', path: '/' };
         orgRefreshTargetBox();
+        orgMarkSettingsDirty();
         toast('整理目标已恢复为网盘根目录（保存设置后生效）', 'ok');
         break;
       case 'remove-source': {
@@ -3841,6 +4475,7 @@ function fmtSize(bytes) {
         if (Number.isFinite(idx) && idx >= 0) {
           org.sourceDraft = (org.sourceDraft || []).filter((_, i) => i !== idx);
           orgRefreshSourceChips();
+          orgMarkSettingsDirty();
         }
         break;
       }
@@ -3849,13 +4484,41 @@ function fmtSize(bytes) {
       case 'clear-tmdb-key':
         org.clearTmdbKey = !org.clearTmdbKey;
         orgRefreshTmdbUi();
+        orgMarkSettingsDirty();
         break;
       case 'clear-tmdb-proxy':
         org.clearTmdbProxy = !org.clearTmdbProxy;
         orgRefreshTmdbUi();
+        orgMarkSettingsDirty();
         break;
       case 'tmdb-test': testOrganizeTmdb(); break;
       case 'save-settings': saveOrganizeSettings(); break;
+      case 'discard-settings': orgDiscardSettings(); break;
+      case 'toggle-org-filters': {
+        org.filterOpen = !org.filterOpen;
+        const card = document.getElementById('orgFilterCard');
+        const body = document.getElementById('orgFilterBody');
+        if (card) card.classList.toggle('open', org.filterOpen);
+        if (body) body.hidden = !org.filterOpen;
+        if (el && el.setAttribute) el.setAttribute('aria-expanded', String(org.filterOpen));
+        break;
+      }
+      case 'toggle-org-vars': {
+        org.varsOpen = !org.varsOpen;
+        const box = document.getElementById('orgVarsAll');
+        if (box) box.hidden = !org.varsOpen;
+        if (el) el.textContent = org.varsOpen ? '收起变量 ▴' : `展开全部 ${ORG_TEMPLATE_VARS.length} 个变量 ▾`;
+        break;
+      }
+      case 'goto-tmdb': {
+        orgSwitchSubtab('tmdb');
+        const keyEl = document.getElementById('orgTmdbKey');
+        if (keyEl) {
+          keyEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          setTimeout(() => keyEl.focus(), 60);
+        }
+        break;
+      }
       case 'strategy-import': {
         const f = document.getElementById('orgStrategyFile');
         if (f) f.click();
@@ -3885,6 +4548,18 @@ function fmtSize(bytes) {
       if (tabBtn && content.contains(tabBtn)) {
         e.preventDefault();
         orgSwitchTab(tabBtn.dataset.orgTab);
+        return;
+      }
+      const subTabBtn = t.closest('[data-org-subtab]');
+      if (subTabBtn && content.contains(subTabBtn)) {
+        e.preventDefault();
+        orgSwitchSubtab(subTabBtn.dataset.orgSubtab);
+        return;
+      }
+      const varBtn = t.closest('[data-org-var]');
+      if (varBtn && content.contains(varBtn)) {
+        e.preventDefault();
+        orgInsertVar(varBtn.dataset.orgVar);
         return;
       }
       const goBtn = t.closest('[data-org-go]');
@@ -3934,23 +4609,39 @@ function fmtSize(bytes) {
         t.value = '';
         return;
       }
-      if (t.name === 'orgMode') { orgSyncModeUi(); return; }
-      if (t.id === 'orgAutoEnabled' || t.id === 'orgAutoScheduleMode') { orgSyncAutoFields(); return; }
-      if (t.id === 'orgTmdbEnabled') { orgRefreshTmdbUi(); return; }
+      if (t.name === 'orgMode') { orgSyncModeUi(); orgMarkSettingsDirty(); return; }
+      if (t.id === 'orgAutoEnabled' || t.id === 'orgAutoScheduleMode') { orgSyncAutoFields(); orgMarkSettingsDirty(); return; }
+      if (t.id === 'orgTmdbEnabled') { orgRefreshTmdbUi(); orgMarkSettingsDirty(); return; }
       if (t.matches && t.matches('input[data-org-select]')) {
         orgToggleItem(t.dataset.orgSelect, Boolean(t.checked));
         return;
       }
-      if (t.matches && t.matches('input[name="orgMediaTypes"]')) {
-        // 仅用于样式，无需其它处理
-        return;
+      if (t.closest && t.closest('#orgSettings') && !t.closest('#orgStrategyCard') && t.type !== 'file') {
+        if (t.id === 'orgAutoMode' || t.id === 'orgAutoTime' || t.id === 'orgAutoHours') orgSyncAutoFields();
+        orgMarkSettingsDirty();
       }
     });
 
     content.addEventListener('input', (e) => {
       if (state.view !== 'organize') return;
       const t = e.target;
-      if (t && t.id === 'orgStrategyYaml') orgSyncStrategyDirty();
+      if (!t) return;
+      if (t.id === 'orgStrategyYaml') { orgSyncStrategyDirty(); return; }
+      if (t.closest && t.closest('#orgSettings') && !t.closest('#orgStrategyCard')) {
+        if (t.id === 'orgExtensions' || t.id === 'orgMinSizeMB' || t.id === 'orgMaxItems') {
+          const sum = document.getElementById('orgFilterSummary');
+          if (sum) sum.textContent = orgFilterSummaryText();
+        }
+        if (t.id === 'orgMovieTemplate' || t.id === 'orgTvTemplate') orgUpdateTemplatePreview();
+        if (t.id === 'orgAutoTime' || t.id === 'orgAutoHours') orgSyncAutoFields();
+        orgMarkSettingsDirty();
+      }
+    });
+
+    content.addEventListener('focusin', (e) => {
+      if (state.view !== 'organize') return;
+      const id = e.target && e.target.id;
+      if (id === 'orgMovieTemplate' || id === 'orgTvTemplate') state.organize.lastTemplateId = id;
     });
 
     modalBox.addEventListener('click', (e) => {
@@ -4154,39 +4845,50 @@ function fmtSize(bytes) {
     return state.searchResults || state.files;
   }
 
+  function pageTitle(view) {
+    const titles = {
+      home: '首页概览', files: '我的文件', offline: '离线下载', downloads: '下载任务',
+      share: '分享链接', junk: '垃圾清理', playback: 'STRM 媒体库', play302: '302 播放',
+      organize: '影视整理', sync: '目录同步', settings: '系统设置',
+    };
+    return titles[view] || '';
+  }
+
   function renderCrumbs() {
     const el = $('#crumbs');
-    const titles = {
-      home: '首页',
-      files: '我的文件',
-      offline: '离线下载',
-      downloads: '下载任务',
-      share: '分享链接',
-      junk: '垃圾清理',
-      playback: 'STRM 媒体库',
-      play302: '302 播放',
-      organize: '影视整理',
-      sync: '目录同步',
-      settings: '设置',
-    };
-    if (state.view !== 'files') {
-      el.innerHTML = `<span class="small muted">${esc(titles[state.view] || '')}</span>`;
-      return;
-    }
+    if (!el) return;
+    el.textContent = pageTitle(state.view);
+  }
+
+  function filesCrumbsHtml() {
     if (state.search) {
-      el.innerHTML = `<button data-root>全部文件</button><span class="sep">/</span><span class="small muted">搜索：${esc(state.search)}</span>`;
-      return;
+      return `<button type="button" data-root>全部文件</button><span class="sep">/</span><span class="muted small">搜索：${esc(state.search)}</span>`;
     }
-    el.innerHTML = state.crumbs
-      .map((c, i) => {
-        const sep = i ? '<span class="sep">/</span>' : '';
-        return `${sep}<button data-cid="${esc(c.id)}">${esc(c.name || c.id)}</button>`;
-      })
-      .join('');
+    const list = state.crumbs || [];
+    return list.map((c, i) => {
+      const sep = i ? '<span class="sep">/</span>' : '';
+      const current = i === list.length - 1 ? ' current' : '';
+      return `${sep}<button type="button" data-cid="${esc(c.id)}" class="${current}">${esc(c.name || c.id)}</button>`;
+    }).join('');
+  }
+
+  function isVideoFile(file) {
+    if (!file || file.isDir) return false;
+    const ext = (String(file.name || '').split('.').pop() || '').toLowerCase();
+    return ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm2ts', 'mpg', 'mpeg', 'rmvb'].includes(ext);
+  }
+
+  function fileActionsHtml(file) {
+    const play = isVideoFile(file)
+      ? `<button type="button" class="row-icon-btn" data-play-file="${esc(file.id)}" title="302 播放">${icon('play')}</button>`
+      : '';
+    const dl = `<button type="button" class="row-icon-btn" data-nas="${esc(file.id)}" title="${file.isDir ? '下载整个文件夹到 NAS' : '下载到 NAS'}">${icon('download')}</button>`;
+    return `<div class="row-actions">${play}${dl}</div>`;
   }
 
   function renderToolbar() {
     const el = $('#toolbar');
+    if (!el) return;
     if (state.view !== 'files') {
       el.innerHTML = '';
       return;
@@ -4199,27 +4901,60 @@ function fmtSize(bytes) {
       ? `<span class="chip ${fromIndex ? 'ok' : ''}">${fromIndex ? '本地索引搜索' : '云端搜索'}</span>`
       : `<span class="chip ${fromIndex ? 'ok' : ''}">${fromIndex ? '本地索引' : '云端列表'}</span>`;
     const watchChip = !searching && Number(state.indexWatch) > 0
-      ? `<span class="chip" title="正在看的目录每 ${Number(state.indexWatch)} 秒自动核对一次，没变不刷新；可在 设置 → 本地索引 关闭">自动核对 ${Number(state.indexWatch)}s</span>`
+      ? `<span class="chip ft-hide-mobile" title="正在看的目录每 ${Number(state.indexWatch)} 秒自动核对一次，没变不刷新；可在 设置 → 本地索引 关闭">自动核对 ${Number(state.indexWatch)}s</span>`
       : '';
+    const sortVal = `${state.order}:${state.asc ? 'asc' : 'desc'}`;
+    const sortOptions = [
+      ['file_name:asc', '名称 A→Z'],
+      ['file_name:desc', '名称 Z→A'],
+      ['file_size:desc', '大小 从大到小'],
+      ['file_size:asc', '大小 从小到大'],
+      ['user_ptime:desc', '时间 从新到旧'],
+      ['user_ptime:asc', '时间 从旧到新'],
+    ];
+    const grid = state.filesView === 'grid';
+    const viewToggle = `<div class="view-toggle" role="group" aria-label="视图切换">
+      <button type="button" data-files-view="list" class="${grid ? '' : 'active'}" title="列表视图" aria-label="列表视图">${icon('list')}</button>
+      <button type="button" data-files-view="grid" class="${grid ? 'active' : ''}" title="网格视图" aria-label="网格视图">${icon('grid')}</button>
+    </div>`;
+    const bulk = hasSelection ? `
+      <div class="bulk-bar">
+        <span class="bulk-count">已选 ${state.selection.size} 项</span>
+        <button type="button" class="btn" data-action="download">${icon('download')}下载到 NAS</button>
+        <button type="button" class="btn" data-action="rename">${icon('edit')}重命名</button>
+        <button type="button" class="btn" data-action="move">${icon('move')}移动</button>
+        <button type="button" class="btn" data-action="copy">${icon('copy')}复制</button>
+        <button type="button" class="btn" data-action="star">${icon('star')}星标</button>
+        <button type="button" class="btn" data-action="info">${icon('info')}详情</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn danger" data-action="remove">${icon('trash')}删除</button>
+        <button type="button" class="btn" data-action="clear-selection">取消选择</button>
+      </div>` : '';
     el.innerHTML = `
-      <button class="btn primary" data-action="upload">⬆️ 上传文件</button>
-      <button class="btn" data-action="mkdir">＋ 新建文件夹</button>
-      <button class="btn" data-action="refresh">⟳ 刷新</button>
-      <button class="btn" data-action="verify" title="只查这个目录：本地索引有几项、云端有几项">对比云端</button>
-      ${sourceChip}
-      ${watchChip}
-      <span class="small muted">共 ${Number(total) || 0} 项</span>
-      <div class="spacer" style="flex:1"></div>
-      ${hasSelection ? `
-        <button class="btn" data-action="download">下载</button>
-        <button class="btn" data-action="rename">重命名</button>
-        <button class="btn" data-action="move">移动</button>
-        <button class="btn" data-action="copy">复制</button>
-        <button class="btn" data-action="star">星标</button>
-        <button class="btn" data-action="info">详情</button>
-        <button class="btn danger" data-action="remove">删除</button>
-        <span class="small muted">已选 ${state.selection.size}</span>` : ''}
-    `;
+      <div class="files-toolbar card">
+        ${bulk}
+        <div class="ft-row">
+          <div class="ft-actions">
+            <button type="button" class="btn primary" data-action="upload">${icon('upload')}上传文件</button>
+            <button type="button" class="btn" data-action="mkdir">${icon('folderPlus')}新建文件夹</button>
+            <button type="button" class="btn ft-hide-mobile" data-action="verify" title="只查这个目录：本地索引有几项、云端有几项">${icon('refresh')}对比云端</button>
+          </div>
+          <div class="ft-right">
+            ${sourceChip}
+            ${watchChip}
+            <select id="fileSort" title="排序方式" aria-label="排序方式">
+              ${sortOptions.map(([v, label]) => `<option value="${v}" ${v === sortVal ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>
+            ${viewToggle}
+          </div>
+        </div>
+        <div class="ft-row">
+          <div class="ft-crumbs" id="fileCrumbs">${filesCrumbsHtml()}</div>
+          ${grid ? '<label class="check-inline" style="margin-top:0"><input type="checkbox" id="selectAllGrid" />全选</label>' : ''}
+          <span class="ft-count">共 ${Number(total) || 0} 项</span>
+        </div>
+      </div>`;
+    syncSelectAll();
   }
 
   function renderFiles() {
@@ -4230,85 +4965,140 @@ function fmtSize(bytes) {
     }
     const files = currentFiles();
     if (!files.length) {
-      el.innerHTML = `<div class="empty">${state.search ? '没有找到匹配的文件' : '这个文件夹是空的'}</div>`;
+      el.innerHTML = `<div class="card"><div class="empty">${state.search ? '没有找到匹配的文件' : '这个文件夹是空的'}</div></div>`;
+      syncSelectAll();
       return;
     }
-    const rows = files
-      .map((file) => {
-        const icon = iconFor(file);
+    const moreHtml = !state.searchResults && state.hasMore
+      ? `<div class="file-more" style="text-align:center;margin-top:14px"><button type="button" class="btn" data-more>加载更多（已显示 ${files.length} / ${state.total}）</button></div>`
+      : '';
+    const iconBox = (file, big) => {
+      const iconInfo = iconFor(file);
+      const thumb = !file.isDir && file.thumb
+        ? `<img class="ico-thumb" src="${ROOT}api/thumb?u=${enc(file.thumb)}" alt="" loading="lazy" onerror="this.remove()" />`
+        : '';
+      return thumb
+        ? `<div class="icon-type thumb${big ? ' big' : ''}">${thumb}</div>`
+        : `<div class="icon-type ${iconInfo.cls}${big ? ' big' : ''}">${iconInfo.glyph}</div>`;
+    };
+
+    if (state.filesView === 'grid') {
+      const cards = files.map((file) => {
         const selected = state.selection.has(file.id);
-        // 有缩略图就用缩略图，加载失败自动回退成图标（remove 后不会留白）。
-        const thumb = !file.isDir && file.thumb
-          ? `<img class="ico-thumb" src="${ROOT}api/thumb?u=${enc(file.thumb)}" alt="" loading="lazy" onerror="this.remove()" />`
-          : '';
-        const iconHtml = thumb
-          ? `<div class="icon-type thumb">${thumb}</div>`
-          : `<div class="icon-type ${icon.cls}">${icon.glyph}</div>`;
+        const meta = `${file.isDir ? '文件夹' : fmtSize(file.size)} · ${fmtTime(file.updatedAt)}`;
         return `
-          <tr data-id="${esc(file.id)}" class="${selected ? 'selected' : ''}">
-            <td style="width:36px"><input type="checkbox" data-select ${selected ? 'checked' : ''} /></td>
-            <td class="name">
-              ${iconHtml}
+          <div class="file-card${selected ? ' selected' : ''}" data-id="${esc(file.id)}">
+            <div class="file-card-top">
+              <input type="checkbox" data-select ${selected ? 'checked' : ''} aria-label="选择 ${esc(file.name)}" />
+              ${fileActionsHtml(file)}
+            </div>
+            ${iconBox(file, true)}
+            <div class="file-card-name label" data-open title="${esc(file.name)}">${esc(file.name)}</div>
+            <div class="file-sub">${esc(meta)}</div>
+          </div>`;
+      }).join('');
+      el.innerHTML = `<div class="file-grid">${cards}</div>${moreHtml}`;
+      syncSelectAll();
+      return;
+    }
+
+    const rows = files.map((file) => {
+      const selected = state.selection.has(file.id);
+      const meta = `${file.isDir ? '文件夹' : fmtSize(file.size)} · ${fmtTime(file.updatedAt)}`;
+      return `
+        <tr data-id="${esc(file.id)}" class="${selected ? 'selected' : ''}">
+          <td class="col-check"><input type="checkbox" data-select ${selected ? 'checked' : ''} aria-label="选择 ${esc(file.name)}" /></td>
+          <td class="name">
+            ${iconBox(file, false)}
+            <span class="file-text">
               <span class="label" data-open title="${esc(file.name)}">${esc(file.name)}</span>
-            </td>
-            <td style="width:110px" class="small muted">${file.isDir ? '文件夹' : fmtSize(file.size)}</td>
-            <td style="width:150px" class="small muted">${fmtTime(file.updatedAt)}</td>
-            <td class="actions">
-              ${`<button class="btn ghost" data-nas="${esc(file.id)}" title="${file.isDir ? '下载整个文件夹到 NAS' : '下载到 NAS'}">⬇</button>`}
-            </td>          </tr>`;
-      })
-      .join('');
-    const more = !state.searchResults && state.hasMore
-      ? `<tr><td colspan="5" style="text-align:center;padding:12px">
-           <button class="btn" data-more>加载更多（已显示 ${files.length} / ${state.total}）</button>
-         </td></tr>`
+              <span class="file-sub">${esc(meta)}</span>
+            </span>
+          </td>
+          <td class="col-size">${file.isDir ? '—' : esc(fmtSize(file.size))}</td>
+          <td class="col-time">${esc(fmtTime(file.updatedAt))}</td>
+          <td class="actions">${fileActionsHtml(file)}</td>
+        </tr>`;
+    }).join('');
+    const moreRow = !state.searchResults && state.hasMore
+      ? `<tr class="more-row"><td colspan="5"><button type="button" class="btn" data-more>加载更多（已显示 ${files.length} / ${state.total}）</button></td></tr>`
       : '';
     el.innerHTML = `
-      <table class="file-table">
+      <table class="file-table files-list">
         <thead>
           <tr>
-            <th><input type="checkbox" id="selectAll" /></th>
+            <th class="col-check"><input type="checkbox" id="selectAll" aria-label="全选" /></th>
             <th class="sortable" data-sort="file_name">名称${sortArrow('file_name')}</th>
-            <th class="sortable" data-sort="file_size" style="width:110px">大小${sortArrow('file_size')}</th>
-            <th class="sortable" data-sort="user_ptime" style="width:150px">修改时间${sortArrow('user_ptime')}</th>
-            <th></th>
+            <th class="sortable col-size" data-sort="file_size">大小${sortArrow('file_size')}</th>
+            <th class="sortable col-time" data-sort="user_ptime">修改时间${sortArrow('user_ptime')}</th>
+            <th class="actions"></th>
           </tr>
         </thead>
-        <tbody>${rows}${more}</tbody>
+        <tbody>${rows}${moreRow}</tbody>
       </table>`;
     syncSelectAll();
   }
 
   function syncSelectAll() {
-    const box = $('#selectAll');
-    if (!box) return;
     const files = currentFiles();
     const picked = files.filter((f) => state.selection.has(f.id)).length;
-    box.checked = files.length > 0 && picked === files.length;
-    box.indeterminate = picked > 0 && picked < files.length;
+    for (const box of [$('#selectAll'), $('#selectAllGrid')]) {
+      if (!box) continue;
+      box.checked = files.length > 0 && picked === files.length;
+      box.indeterminate = picked > 0 && picked < files.length;
+    }
+  }
+
+  function offlineType(url) {
+    const u = String(url || '').toLowerCase();
+    if (u.startsWith('magnet:')) return { cls: 'violet', icon: 'magnet', label: '磁力' };
+    if (u.startsWith('ed2k:')) return { cls: 'blue', icon: 'link', label: 'ED2K' };
+    if (u.startsWith('http')) return { cls: 'green', icon: 'cloud', label: 'HTTP' };
+    return { cls: 'violet', icon: 'film', label: '离线' };
   }
 
   function renderOffline() {
     $('#content').innerHTML = `
-      <div class="stat-grid">
-        <div class="card"><h3>添加离线任务</h3>
-          <div class="field">
-            <label>每行一个链接（http / 磁力 / ed2k）</label>
-            <textarea id="offlineUrls" placeholder="magnet:?xt=urn:btih:...&#10;https://example.com/file.iso"></textarea>
-          </div>
-          <div class="row" style="margin-top:10px">
-            <input id="offlineDir" class="small" value="0" style="width:120px;padding:7px;border:1px solid var(--border);border-radius:8px" title="保存到文件夹 ID" />
-            <button class="btn primary" id="offlineAdd">提交任务</button>
-            <button class="btn" id="offlineClear">清空已完成</button>
+      <div class="offline-top">
+        <div class="card offline-add">
+          <h3>添加离线任务</h3>
+          <textarea id="offlineUrls" placeholder="每行一个链接，支持 http / magnet / ed2k&#10;magnet:?xt=urn:btih:...&#10;https://example.com/file.iso"></textarea>
+          <div class="offline-add-foot">
+            <div class="offline-dir-wrap">
+              <span class="offline-dir-label">保存目录</span>
+              <button type="button" class="offline-dir-btn" id="offlineDirBtn" title="选择离线任务的保存目录">
+                ${icon('folder')}<span class="offline-dir-text" id="offlineDirText">${esc(state.offlineDirPath || '全部文件')}</span>${icon('chevronDown')}
+              </button>
+            </div>
+            <button type="button" class="btn" id="offlineClear">清空已完成</button>
+            <button type="button" class="btn primary" id="offlineAdd">${icon('plus')}提交任务</button>
           </div>
         </div>
-        <div class="card"><h3>任务统计</h3><div id="offlineStats" class="muted">加载中…</div></div>
+        <div class="card offline-side">
+          <div id="offlineStats"><div class="loading" style="padding:16px">加载中…</div></div>
+        </div>
       </div>
-      <div id="offlineList" class="cards"><div class="loading">加载中…</div></div>`;
+      <div class="offline-pills" id="offlinePills"></div>
+      <div id="offlineList"><div class="loading">加载中…</div></div>`;
     const add = $('#offlineAdd');
     if (add) add.addEventListener('click', addOffline);
     const clear = $('#offlineClear');
     if (clear) clear.addEventListener('click', clearOfflineTasks);
+    const dirBtn = $('#offlineDirBtn');
+    if (dirBtn) {
+      dirBtn.addEventListener('click', async () => {
+        const picked = await pickCloudDir(state.offlineDirCid || '0', {
+          title: '选择离线保存目录',
+          okText: '保存到此处',
+          hint: '离线任务下载完成后会保存到这个 115 网盘目录。',
+        });
+        if (!picked) return;
+        state.offlineDirCid = String(picked.cid || '0');
+        state.offlineDirPath = picked.path || '全部文件';
+        const text = $('#offlineDirText');
+        if (text) text.textContent = state.offlineDirPath;
+      });
+    }
     loadOffline();
   }
 
@@ -4317,27 +5107,69 @@ function fmtSize(bytes) {
     if (!list) return;
     try {
       const data = await api('/api/offline?page=1');
+      if (!list.isConnected) return; // 已经切走页面了
+      state.offlineData = data;
+      const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      const running = tasks.filter((t) => t.status === 1).length;
+      const waiting = tasks.filter((t) => t.status === 0).length;
+      const done = tasks.filter((t) => t.status === 2).length;
+      const quotaTotal = Number(data.quotaTotal) || 0;
+      const quotaRemain = data.quota !== undefined ? Number(data.quota) || 0 : 0;
+      const used = Math.max(0, quotaTotal - quotaRemain);
+      const pct = quotaTotal ? Math.min(100, Math.round((used / quotaTotal) * 100)) : 0;
       const stats = $('#offlineStats');
-      if (!list.isConnected || !stats) return; // 已经切走页面了
-      const running = data.tasks.filter((t) => t.status === 1).length;
-      const done = data.tasks.filter((t) => t.status === 2).length;
-      stats.innerHTML = `共 ${data.total} 个任务<br>下载中 ${running} · 已完成 ${done}<br>${data.quotaTotal ? `本月配额 ${data.quotaTotal}` : ''}${data.quota ? ` · 剩余 ${data.quota}` : ''}`;
-      if (!data.tasks.length) {
-        list.innerHTML = '<div class="empty">还没有离线任务</div>';
+      if (stats) {
+        stats.innerHTML = `
+          <div class="quota-box">
+            <div class="quota-head"><span>本月离线配额</span><span>${quotaTotal ? `已用 ${pct}%` : '未获取到配额'}</span></div>
+            <div class="quota-num" style="margin:4px 0 2px">${quotaTotal ? `剩余 ${quotaRemain}` : '—'}<small>${quotaTotal ? ` / ${quotaTotal} 个` : ''}</small></div>
+            <div class="progress"><span class="${pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : 'ok'}" style="width:${pct}%"></span></div>
+            <div class="hint">共 ${Number(data.total !== undefined ? data.total : tasks.length) || 0} 个任务</div>
+          </div>
+          <div class="offline-stat3">
+            <div class="offline-stat dl"><div class="num">${running}</div><div class="lab">下载中</div></div>
+            <div class="offline-stat wait"><div class="num">${waiting}</div><div class="lab">等待中</div></div>
+            <div class="offline-stat done"><div class="num">${done}</div><div class="lab">已完成</div></div>
+          </div>`;
+      }
+      const filter = state.offlineFilter || 'all';
+      const pills = $('#offlinePills');
+      if (pills) {
+        const items = [['all', '全部', tasks.length], ['downloading', '下载中', running], ['waiting', '等待中', waiting], ['done', '已完成', done]];
+        pills.innerHTML = items.map(([key, label, count]) => `<button type="button" class="pill ${filter === key ? 'active' : ''}" data-offline-filter="${key}">${label}<span class="cnt">${count}</span></button>`).join('');
+      }
+      const visible = tasks.filter((t) => (
+        filter === 'downloading' ? t.status === 1
+          : filter === 'waiting' ? t.status === 0
+            : filter === 'done' ? t.status === 2
+              : true
+      ));
+      if (!tasks.length) {
+        list.innerHTML = '<div class="card"><div class="empty">还没有离线任务</div></div>';
         return;
       }
-      list.innerHTML = data.tasks
-        .map((t) => {
-          const statusText = { '-1': '失败', 0: '等待中', 1: '下载中', 2: '已完成' }[t.status] || `状态 ${t.status}`;
-          return `
-            <div class="card">
-              <div class="row"><strong title="${esc(t.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name || t.infoHash)}</strong>
-                <button class="btn ghost" data-offline-del="${esc(t.infoHash)}">删除</button></div>
-              <div class="progress"><span style="width:${Math.round(t.percent || 0)}%"></span></div>
-              <div class="row small muted"><span>${statusText} · ${Math.round(t.percent || 0)}%</span><span>${fmtSize(t.size)}</span></div>
-            </div>`;
-        })
-        .join('');
+      if (!visible.length) {
+        list.innerHTML = '<div class="card"><div class="empty">这个状态下没有任务</div></div>';
+        return;
+      }
+      list.innerHTML = `<div class="offline-grid">${visible.map((t) => {
+        const statusText = { '-1': '失败', 0: '等待中', 1: '下载中', 2: '已完成' }[t.status] || `状态 ${t.status}`;
+        const cls = { '-1': 'error', 0: 'queued', 1: 'running', 2: 'done' }[t.status] || '';
+        const typ = offlineType(t.url || t.name);
+        const percent = Number(t.status) === 2 ? 100 : Math.max(0, Math.min(100, Math.round(Number(t.percent) || 0)));
+        return `<div class="offline-card${cls === 'done' ? ' done' : ''}">
+          <div class="offline-card-head">
+            <div class="quick-ico ${typ.cls}" title="${typ.label}">${icon(typ.icon)}</div>
+            <div class="offline-card-title" title="${esc(t.name || t.infoHash || '')}">${esc(t.name || t.infoHash || '未命名任务')}</div>
+            <button type="button" class="row-icon-btn danger" data-offline-del="${esc(t.infoHash)}" title="删除任务">${icon('trash')}</button>
+          </div>
+          <div class="offline-card-meta">
+            <span class="dl-status ${cls}">${statusText}</span>
+            <span>${esc(fmtSize(t.size))} · ${percent}%</span>
+          </div>
+          <div class="progress"><span style="width:${percent}%"></span></div>
+        </div>`;
+      }).join('')}</div>`;
     } catch (err) {
       handleError(err);
     }
@@ -4357,8 +5189,7 @@ function fmtSize(bytes) {
   async function addOffline() {
     const urls = $('#offlineUrls').value.split('\n').map((s) => s.trim()).filter(Boolean);
     if (!urls.length) return toast('请先粘贴链接', 'error');
-    const dirInput = $('#offlineDir');
-    const dirId = (dirInput ? dirInput.value.trim() : '0') || '0';
+    const dirId = state.offlineDirCid || '0';
     try {
       await api('/api/offline', { method: 'POST', body: { urls, dirId } });
       $('#offlineUrls').value = '';
@@ -4380,10 +5211,14 @@ function fmtSize(bytes) {
   const JUNK_MB = 1024 * 1024;
 
   function junkRuleRow(rule) {
-    const chips = [];
-    for (const kw of (rule.keywords || []).slice(0, 6)) chips.push(`<span class="tag plain">${esc(kw)}</span>`);
-    if ((rule.keywords || []).length > 6) chips.push(`<span class="tag plain">+${rule.keywords.length - 6}</span>`);
-    for (const ext of (rule.extensions || []).slice(0, 4)) chips.push(`<span class="tag plain">*${esc(ext)}</span>`);
+    const tokens = [
+      ...(rule.keywords || []).map((kw) => ({ text: String(kw), prefix: '' })),
+      ...(rule.extensions || []).map((ext) => ({ text: String(ext), prefix: '*' })),
+    ];
+    const shown = tokens.slice(0, 4);
+    const more = tokens.length - shown.length;
+    const chips = shown.map((tk) => `<span class="tag plain">${esc(tk.prefix)}${esc(tk.text)}</span>`).join('')
+      + (more > 0 ? `<span class="tag plain">+${more}</span>` : '');
     const size = rule.sizeEquals === 0
       ? '<span class="tag ok">0 B</span>'
       : rule.maxSize
@@ -4394,24 +5229,23 @@ function fmtSize(bytes) {
       : rule.risk === 'medium'
         ? '<span class="tag warn">可能误判</span>'
         : '';
+    const desc = rule.desc ? String(rule.desc) : '';
     return `
-      <div class="jr">
-        <label class="jr-check" title="启用/停用这条规则">
-          <input type="checkbox" data-junk-enable="${esc(rule.id)}" ${rule.enabled !== false ? 'checked' : ''} />
-        </label>
-        <div class="jr-main">
-          <div class="jr-title">
-            <b>${esc(rule.title)}</b>
-            ${rule.builtin ? '<span class="tag plain">内置</span>' : '<span class="tag plain">自定义</span>'}
-            ${risk} ${size}
-          </div>
-          <div class="jr-chips">${chips.join('') || '<span class="small muted">（没有关键词，按体积判断）</span>'}</div>
-          ${rule.desc ? `<div class="small muted jr-desc">${esc(rule.desc)}</div>` : ''}
+      <div class="junk-rule${rule.enabled === false ? ' is-off' : ''}">
+        <div class="junk-rule-top">
+          <label class="jr-check" title="启用 / 停用这条规则">
+            <input type="checkbox" data-junk-enable="${esc(rule.id)}" ${rule.enabled !== false ? 'checked' : ''} aria-label="启用 ${esc(rule.title)}" />
+          </label>
+          <span class="junk-rule-name" title="${esc(rule.title)}">${esc(rule.title)}</span>
+          <span class="tag plain">${rule.builtin ? '内置' : '自定义'}</span>
+          ${risk}${size}
+          <span class="junk-rule-ops">
+            <button type="button" class="row-icon-btn" data-junk-edit="${esc(rule.id)}" title="编辑规则" aria-label="编辑规则">${icon('edit')}</button>
+            <button type="button" class="row-icon-btn danger" data-junk-del="${esc(rule.id)}" title="删除规则" aria-label="删除规则">${icon('trash')}</button>
+          </span>
         </div>
-        <div class="jr-ops">
-          <button class="btn ghost small" data-junk-edit="${esc(rule.id)}">编辑</button>
-          <button class="btn ghost small" data-junk-del="${esc(rule.id)}">删除</button>
-        </div>
+        <div class="junk-rule-chips">${chips || '<span class="small muted">按体积条件匹配</span>'}</div>
+        ${desc ? `<div class="junk-rule-desc small muted" title="${esc(desc)}">${esc(desc)}</div>` : ''}
       </div>`;
   }
 
@@ -4435,6 +5269,36 @@ function fmtSize(bytes) {
       .reduce((sum, file) => sum + Number(file.size || 0), 0);
   }
 
+  function junkRulesCardHtml(rules) {
+    const open = state.junkRulesOpen !== false;
+    const enabled = rules.filter((rule) => rule.enabled !== false);
+    if (!open) {
+      const chips = enabled.slice(0, 4).map((rule) => `<span class="tag plain">${esc(rule.title)}</span>`).join('')
+        + (enabled.length > 4 ? `<span class="tag plain">+${enabled.length - 4}</span>` : '');
+      return `
+        <div class="junk-rules-collapsed">
+          <span class="junk-rules-count">已启用 <b>${enabled.length}</b> / ${rules.length} 条清理规则</span>
+          <span class="junk-rules-tags">${chips || '<span class="small muted">未启用任何规则</span>'}</span>
+          <button type="button" class="btn small" id="junkRulesToggle">展开配置 ▾</button>
+        </div>`;
+    }
+    return `
+      <div class="junk-rules-head">
+        <div>
+          <div class="org-card-title">清理规则</div>
+          <div class="org-card-sub">命中关键词 / 后缀且满足体积限制即检出；「谨慎」类默认不启用</div>
+        </div>
+        <div class="junk-rules-actions">
+          <button type="button" class="btn small ghost" id="junkRulesToggle">收起 ▴</button>
+          <button type="button" class="btn small" id="junkRestore">恢复内置规则</button>
+          <button type="button" class="btn small" id="junkNewRule">${icon('plus')}新建规则</button>
+        </div>
+      </div>
+      ${rules.length
+        ? `<div class="junk-rules-grid">${rules.map(junkRuleRow).join('')}</div>`
+        : '<div class="empty">还没有规则，点「恢复内置规则」或新建一条。</div>'}`;
+  }
+
   function renderJunk() {
     const rules = state.junkRules || [];
     const result = state.junkResult;
@@ -4442,78 +5306,77 @@ function fmtSize(bytes) {
       state.junkSignature && state.junkScannedSignature && state.junkSignature !== state.junkScannedSignature,
     );
     const scopeLabel = state.junkScopeCids.length ? state.junkScopeNames.join(' / ') : '全部已索引文件';
+    const selectedBytes = junkSelectedBytes();
 
     $('#content').innerHTML = `
-      <div class="card">
-        <div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div>
-            <h3 style="margin:0">垃圾清理</h3>
-            <div class="small muted" style="margin-top:4px">按文件名规则筛选本机索引中的候选文件，确认后移入 115 回收站。</div>
+      <div class="junk-page">
+        <section class="card junk-console">
+          <div class="junk-console-main">
+            <div class="junk-scope-row">
+              <span class="chip junk-scope-chip" title="${esc(scopeLabel)}">${icon('folder')}<span class="junk-scope-text">范围：${esc(scopeLabel)}</span></span>
+              <button type="button" class="btn small" id="junkPick">${icon('folder')}选择文件夹</button>
+              ${state.junkScopeCids.length ? '<button type="button" class="btn ghost small btn-text" id="junkPickClear">清除范围</button>' : ''}
+            </div>
+            <div class="hint">基于本机索引离线筛选，不消耗 115 API；确认后移入回收站</div>
           </div>
-          <div class="row" style="gap:8px;flex-wrap:wrap">
-            <button class="btn" id="junkPick">📁 选择文件夹</button>
-            ${state.junkScopeCids.length ? '<button class="btn ghost" id="junkPickClear">清除范围</button>' : ''}
-            <button class="btn primary" id="junkScan">扫描文件</button>
-          </div>
-        </div>
-        <div class="small muted" style="margin-top:8px">当前范围：<b>${esc(scopeLabel)}</b>。文件大小与后缀条件由本机索引判断；扫描、筛选与统计不请求 115 API。</div>
-      </div>
+          <button type="button" class="btn primary junk-scan-btn" id="junkScan">${icon('search')}扫描文件</button>
+        </section>
 
-      <div class="card" style="margin-top:12px">
-        <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap">
-          <h3 style="margin:0">清理规则</h3>
-          <div class="row" style="gap:8px">
-            <button class="btn" id="junkRestore">恢复内置规则</button>
-            <button class="btn primary" id="junkNewRule">＋ 新建规则</button>
-          </div>
-        </div>
-        <div class="small muted" style="margin:6px 0 10px">每条规则有独立名称；关键词或后缀命中且满足大小限制时命中。默认不启用「谨慎」类规则，避免误删。</div>
-        ${rules.length ? `<div class="junk-rules">${rules.map(junkRuleRow).join('')}</div>` : '<div class="empty">还没有规则，点「恢复内置规则」或新建一条。</div>'}
-      </div>
+        <section class="card junk-rules-card">
+          ${junkRulesCardHtml(rules)}
+        </section>
 
-      <div class="junk-stats">
-        <div class="stat">
-          <div class="stat-k">命中文件</div>
-          <div class="stat-v" id="junkStatCount">${result ? fmtCount(result.total) : 0}</div>
-          <div class="stat-s">扫描后显示匹配数量</div>
-        </div>
-        <div class="stat">
-          <div class="stat-k">占用空间</div>
-          <div class="stat-v" id="junkStatSize">${result && result.wastedBytes ? fmtSize(result.wastedBytes) : '0 B'}</div>
-          <div class="stat-s">按本机索引中的文件大小统计</div>
-        </div>
-        <div class="stat">
-          <div class="stat-k">已选择</div>
-          <div class="stat-v" id="junkStatSel">${state.junkSelected.size}</div>
-          <div class="stat-s" id="junkStatSelSize">合计 ${junkSelectedBytes() ? fmtSize(junkSelectedBytes()) : '0 B'}</div>
-        </div>
-        <div class="stat">
-          <div class="stat-k">索引快照</div>
-          <div class="stat-v" id="junkStatSnap">${fmtDateTime(state.junkScannedAt)}</div>
-          <div class="stat-s">${changed ? '<span class="tag warn">规则已修改</span>' : '扫描、筛选与统计不请求 115'}</div>
-        </div>
-      </div>
+        <section class="card junk-result-card">
+          <div class="junk-stats">
+            <div class="junk-stat">
+              <div class="junk-stat-k">命中文件</div>
+              <div class="junk-stat-v" id="junkStatCount">${result ? fmtCount(result.total) : 0}</div>
+              <div class="junk-stat-s">扫描后显示匹配数量</div>
+            </div>
+            <div class="junk-stat">
+              <div class="junk-stat-k">可释放空间</div>
+              <div class="junk-stat-v" id="junkStatSize">${result && result.wastedBytes ? fmtSize(result.wastedBytes) : '0 B'}</div>
+              <div class="junk-stat-s">按本机索引中的文件大小统计</div>
+            </div>
+            <div class="junk-stat">
+              <div class="junk-stat-k">已选择</div>
+              <div class="junk-stat-v" id="junkStatSel">${state.junkSelected.size} 项</div>
+              <div class="junk-stat-s" id="junkStatSelSize">合计 ${selectedBytes ? fmtSize(selectedBytes) : '0 B'}</div>
+            </div>
+            <div class="junk-stat">
+              <div class="junk-stat-k">索引快照</div>
+              <div class="junk-stat-v sm" id="junkStatSnap">${state.junkScannedAt ? fmtDateTime(state.junkScannedAt) : '尚未扫描'}</div>
+              <div class="junk-stat-s">${changed ? '<span class="tag warn">规则已修改</span>' : '上次扫描时间'}</div>
+            </div>
+          </div>
 
-      <div class="card" style="margin-top:12px">
-        <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <div class="row" style="gap:8px;flex-wrap:wrap">
-            <input id="junkSearch" placeholder="搜索文件名或路径" value="${esc(state.junkSearch)}" style="width:220px" />
-            <select id="junkFilter" class="small">
-              <option value="">全部规则</option>
-              ${rules.map((rule) => `<option value="${esc(rule.id)}" ${state.junkRuleFilter === rule.id ? 'selected' : ''}>${esc(rule.title)}</option>`).join('')}
-            </select>
-            <button class="btn" id="junkClear">清空结果</button>
+          <div class="junk-toolbar">
+            <div class="junk-toolbar-left">
+              <div class="junk-search">
+                ${icon('search')}
+                <input id="junkSearch" value="${esc(state.junkSearch)}" placeholder="搜索文件名或路径" aria-label="搜索文件名或路径" />
+              </div>
+              <select id="junkFilter" class="junk-filter" aria-label="按规则筛选">
+                <option value="">全部规则</option>
+                ${rules.map((rule) => `<option value="${esc(rule.id)}" ${state.junkRuleFilter === rule.id ? 'selected' : ''}>${esc(rule.title)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="junk-toolbar-right">
+              <button type="button" class="btn" id="junkSelectAll">全选当前</button>
+              <button type="button" class="btn ghost btn-text" id="junkClear">清空结果</button>
+              <button type="button" class="btn danger-solid" id="junkDelete" ${result && state.junkSelected.size ? '' : 'disabled'}>${icon('trash')}移入回收站 (${state.junkSelected.size})</button>
+            </div>
           </div>
-          <div class="row" style="gap:8px">
-            <button class="btn" id="junkSelectAll">全选当前结果</button>
-            <button class="btn danger" id="junkDelete" ${result && result.candidates.length ? '' : 'disabled'}>删除选中项（移入回收站）</button>
-          </div>
-        </div>
-        ${changed ? '<div class="banner warn">规则有改动，当前结果可能已过期，建议重新扫描。</div>' : ''}
-        <div id="junkTable"></div>
+          ${changed ? '<div class="banner warn">规则有改动，当前结果可能已过期，建议重新扫描。</div>' : ''}
+          <div id="junkTable"></div>
+        </section>
       </div>`;
 
     $('#junkScan')?.addEventListener('click', () => scanJunk());
+    $('#junkRulesToggle')?.addEventListener('click', () => {
+      state.junkRulesOpen = !(state.junkRulesOpen !== false);
+      renderJunk();
+    });
     $('#junkPick')?.addEventListener('click', async () => {
       const picked = await pickJunkFolder();
       if (!picked) return;
@@ -4542,7 +5405,7 @@ function fmtSize(bytes) {
       }
       paintJunk();
     });
-    $('#junkDelete')?.addEventListener('click', deleteJunkFiles);
+    $('#junkDelete')?.addEventListener('click', () => deleteJunkFiles());
     $('#junkSearch')?.addEventListener('input', (event) => {
       state.junkSearch = event.target.value;
       paintJunk();
@@ -4592,43 +5455,59 @@ function fmtSize(bytes) {
     const sizeEl = $('#junkStatSize');
     const selEl = $('#junkStatSel');
     const selSizeEl = $('#junkStatSelSize');
+    const selectedBytes = junkSelectedBytes();
     if (countEl) countEl.textContent = result ? fmtCount(result.total) : '0';
     if (sizeEl) sizeEl.textContent = result && result.wastedBytes ? fmtSize(result.wastedBytes) : '0 B';
-    if (selEl) selEl.textContent = String(state.junkSelected.size);
-    if (selSizeEl) selSizeEl.textContent = `合计 ${junkSelectedBytes() ? fmtSize(junkSelectedBytes()) : '0 B'}`;
+    if (selEl) selEl.textContent = `${state.junkSelected.size} 项`;
+    if (selSizeEl) selSizeEl.textContent = `合计 ${selectedBytes ? fmtSize(selectedBytes) : '0 B'}`;
+
+    const delBtn = $('#junkDelete');
+    if (delBtn) {
+      const n = state.junkSelected.size;
+      delBtn.disabled = !result || n === 0;
+      delBtn.innerHTML = `${icon('trash')}移入回收站 (${n})`;
+    }
+    const allBtn = $('#junkSelectAll');
+    if (allBtn) {
+      const allSelected = rows.length > 0 && rows.every((file) => state.junkSelected.has(file.id));
+      allBtn.textContent = allSelected ? '取消全选当前' : '全选当前';
+    }
 
     if (!result) {
-      table.innerHTML = '<div class="empty">还没有扫描结果。选好规则后点「扫描文件」。</div>';
+      table.innerHTML = `<div class="junk-empty">${icon('search')}<div>选好上方清理规则后，点击「扫描文件」开始检查</div></div>`;
       return;
     }
     if (!result.candidates.length) {
-      table.innerHTML = '<div class="empty">没有找到符合条件的文件 🎉</div>';
+      table.innerHTML = `<div class="junk-empty">${icon('check')}<div>没有找到符合条件的文件</div></div>`;
       return;
     }
     if (!rows.length) {
-      table.innerHTML = '<div class="empty">当前筛选条件下没有结果，换个关键词或改成「全部规则」。</div>';
+      table.innerHTML = `<div class="junk-empty">${icon('search')}<div>当前筛选条件下没有结果，换个关键词或改成「全部规则」</div></div>`;
       return;
     }
 
     const allChecked = rows.length > 0 && rows.every((file) => state.junkSelected.has(file.id));
     table.innerHTML = `
-      <div class="small muted" style="margin-bottom:6px">
-        显示 ${rows.length} / ${result.total} 项 · 共检查 ${fmtCount(result.scannedFiles)} 个文件 · 范围 ${result.scope === 'folders' ? '指定文件夹' : '全部已索引文件'}${result.truncated ? ` · 结果较多，只列出前 ${result.candidates.length} 个` : ''}
-      </div>
-      <table class="file-table">
+      <div class="junk-table-meta">显示 ${rows.length} / ${result.total} 项 · 共检查 ${fmtCount(result.scannedFiles)} 个文件 · 范围 ${result.scope === 'folders' ? '指定文件夹' : '全部已索引文件'}${result.truncated ? ` · 结果较多，只列出前 ${result.candidates.length} 个` : ''}</div>
+      <table class="junk-table">
         <thead><tr>
-          <th class="col-check"><input type="checkbox" id="junkAll" ${allChecked ? 'checked' : ''} /></th>
-          <th>名称</th><th>所在目录</th><th class="col-size">大小</th><th>命中规则</th><th>命中依据</th>
+          <th class="col-check"><input type="checkbox" id="junkAll" ${allChecked ? 'checked' : ''} aria-label="全选当前结果" /></th>
+          <th>文件名与所属路径</th>
+          <th>命中规则</th>
+          <th class="col-size">大小</th>
+          <th class="actions"></th>
         </tr></thead>
         <tbody>
           ${rows.map((file) => `
-            <tr>
-              <td class="col-check"><input type="checkbox" data-junk="${esc(file.id)}" ${state.junkSelected.has(file.id) ? 'checked' : ''} /></td>
-              <td class="name" title="${esc(file.name)}">${esc(file.name)}</td>
-              <td class="small muted path" title="${esc(file.path)}">${esc(file.path || '—')}</td>
-              <td class="col-size">${file.size ? fmtSize(file.size) : '0 B'}</td>
-              <td class="small">${esc(file.ruleTitle || file.ruleId || '')}</td>
-              <td class="small muted">${esc(file.hit || '')}</td>
+            <tr class="junk-row${state.junkSelected.has(file.id) ? ' selected' : ''}" data-junk-row="${esc(file.id)}">
+              <td class="col-check"><input type="checkbox" data-junk="${esc(file.id)}" ${state.junkSelected.has(file.id) ? 'checked' : ''} aria-label="选择 ${esc(file.name)}" /></td>
+              <td class="junk-name-cell">
+                <div class="junk-name" title="${esc(file.name)}">${esc(file.name)}</div>
+                <div class="junk-path small muted" title="${esc(file.path || '')}">${esc(file.path || '—')}</div>
+              </td>
+              <td class="junk-rule-cell"><span class="tag plain">${esc(file.ruleTitle || file.ruleId || '')}</span></td>
+              <td class="col-size">${file.size ? esc(fmtSize(file.size)) : '0 B'}</td>
+              <td class="actions"><button type="button" class="row-icon-btn danger" data-junk-del-one="${esc(file.id)}" title="移入回收站" aria-label="移入回收站">${icon('trash')}</button></td>
             </tr>`).join('')}
         </tbody>
       </table>`;
@@ -4647,6 +5526,9 @@ function fmtSize(bytes) {
         else state.junkSelected.delete(id);
         paintJunk();
       });
+    }
+    for (const btn of table.querySelectorAll('[data-junk-del-one]')) {
+      btn.addEventListener('click', () => deleteJunkFiles([btn.dataset.junkDelOne]));
     }
   }
 
@@ -4693,7 +5575,7 @@ function fmtSize(bytes) {
     };
     const zero = current.sizeEquals === 0;
     const box = openModal(`
-      <header><h2>${isNew ? '新建规则' : '编辑规则'}</h2><button class="btn ghost" data-close>✕</button></header>
+      <header><h2>${isNew ? '新建规则' : '编辑规则'}</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
       <div class="body">
         <div class="field"><label>名称</label><input id="jrTitle" maxlength="40" value="${esc(current.title)}" placeholder="例如：预告片与小样" /></div>
         <div class="field"><label>说明（可选）</label><input id="jrDesc" maxlength="200" value="${esc(current.desc)}" /></div>
@@ -4773,7 +5655,7 @@ function fmtSize(bytes) {
   function pickJunkFolder() {
     return new Promise((resolve) => {
       const box = openModal(`
-        <header><h2>选择要清理的文件夹</h2><button class="btn ghost" data-close>✕</button></header>
+        <header><h2>选择要清理的文件夹</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
         <div class="body">
           <div class="small muted" id="jpPath" style="margin-bottom:8px">全部文件</div>
           <div class="dirlist" id="jpList"><div class="empty">加载中…</div></div>
@@ -4804,7 +5686,7 @@ function fmtSize(bytes) {
           }
           list.innerHTML = dirs.map((dir) => `
             <button class="dir-row" data-dir="${esc(dir.id)}">
-              <span>📁 ${esc(dir.name)}</span>
+              <span>${icon('folder')} ${esc(dir.name)}</span>
               <span class="small muted">进入 →</span>
             </button>`).join('');
           for (const row of list.querySelectorAll('[data-dir]')) {
@@ -4852,7 +5734,7 @@ function fmtSize(bytes) {
     const button = $('#junkScan');
     if (button) {
       button.disabled = true;
-      button.textContent = '扫描中…';
+      button.innerHTML = `${icon('refresh')}扫描中…`;
     }
     try {
       const result = await api('/api/junk/scan', {
@@ -4868,18 +5750,21 @@ function fmtSize(bytes) {
       state.junkSignature = result.signature || state.junkSignature;
       state.junkScannedSignature = result.signature || '';
       state.junkScannedAt = Number(result.scannedAt) || Date.now();
+      // 出结果后自动折叠规则区，让结果直接出现在首屏
+      state.junkRulesOpen = false;
       renderJunk();
     } catch (err) {
       toast(`扫描失败：${err.message}`);
       if (button) {
         button.disabled = false;
-        button.textContent = '扫描文件';
+        button.innerHTML = `${icon('search')}扫描文件`;
       }
     }
   }
 
-  async function deleteJunkFiles() {
-    const ids = [...state.junkSelected];
+  async function deleteJunkFiles(idsOverride) {
+    const single = Array.isArray(idsOverride);
+    const ids = single ? idsOverride.map(String) : [...state.junkSelected];
     if (!ids.length) {
       toast('先勾选要清理的文件');
       return;
@@ -4890,9 +5775,9 @@ function fmtSize(bytes) {
     );
     if (!ok) return;
     const button = $('#junkDelete');
-    if (button) {
+    if (button && !single) {
       button.disabled = true;
-      button.textContent = '清理中…';
+      button.innerHTML = `${icon('refresh')}清理中…`;
     }
     try {
       const result = await api('/api/junk/delete', {
@@ -4907,16 +5792,20 @@ function fmtSize(bytes) {
         state.junkResult.total = state.junkResult.candidates.length;
         state.junkResult.wastedBytes = state.junkResult.candidates.reduce((sum, file) => sum + Number(file.size || 0), 0);
       }
-      state.junkSelected = new Set();
+      if (single) {
+        for (const id of ids) state.junkSelected.delete(id);
+      } else {
+        state.junkSelected = new Set();
+      }
       if (result.failed && result.failed.length) {
         toast(`${result.failed.length} 个失败：${result.failed[0].error}`);
       }
       renderJunk();
     } catch (err) {
       toast(`清理失败：${err.message}`);
-      if (button) {
+      if (button && !single) {
         button.disabled = false;
-        button.textContent = '删除选中项（移入回收站）';
+        button.innerHTML = `${icon('trash')}移入回收站 (${state.junkSelected.size})`;
       }
     }
   }
@@ -5133,7 +6022,8 @@ function fmtSize(bytes) {
         return dir;
       }
 
-      if (pickedResult.code === -1 || /cancel|取消/i.test(pickedResult.msg)) return null;
+      // 飞牛系统选择器点取消时会返回非 0 的 code + "Operation failed"，按取消处理。
+      if (pickedResult.code === -1 || /cancel|取消|operation failed|abort|closed/i.test(pickedResult.msg)) return null;
       if (pickedResult.code === 0) {
         // 系统选择器成功了但没给目录：不要偷偷降级，否则用户以为选的是系统目录。
         toast('系统目录选择器没有返回目录，请重试', 'error');
@@ -5143,7 +6033,7 @@ function fmtSize(bytes) {
       return null;
     } catch (err) {
       // 用户取消在选择器里表现为 reject('cancel')，不要当成故障弹错。
-      if (/cancel|取消/i.test(String(err && err.message || err))) return null;
+      if (/cancel|取消|operation failed|abort/i.test(String(err && err.message || err))) return null;
       // 宿主选择器失败（老版本系统、SDK 桥接异常）不能把下载堵死：明确提示后降级。
       console.warn('[picker] failed', err);
       toast(`系统目录选择器不可用：${err.message || err}；已切换到内置浏览`, 'error');
@@ -5165,7 +6055,7 @@ function fmtSize(bytes) {
     return new Promise((resolve) => {
       let current = String(initial || savedDownloadDir() || '');
       const box = openModal(`
-        <header><h2>${esc(title)}</h2><button class="btn ghost" data-close>✕</button></header>
+        <header><h2>${esc(title)}</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
         <div class="body">
           <div class="dirbar">
             <button class="btn ghost" id="dirUp" disabled>↑ 上一级</button>
@@ -5201,7 +6091,7 @@ function fmtSize(bytes) {
         list.innerHTML = data.dirs.length
           ? data.dirs.map((d) => `
               <button class="dir-row" data-dir="${esc(d.path)}" title="${esc(d.path)}">
-                <span class="icon-type folder">📁</span><span class="label">${esc(d.name)}</span>
+                <span class="icon-type folder">${icon('folder')}</span><span class="label">${esc(d.name)}</span>
               </button>`).join('')
           : '<div class="empty">这个目录下没有子文件夹，可以直接下载到这里或用上面的输入框新建。</div>';
       };
@@ -5279,7 +6169,7 @@ function fmtSize(bytes) {
       const active = dlFilter() === key;
       return `<button type="button" role="tab" class="${active ? 'active' : ''}" data-dl-tab="${key}" aria-selected="${active}">${group.label}<span class="count">${count}</span></button>`;
     });
-    return `<div class="tabs" role="tablist">${buttons.join('')}</div>`;
+    return `<div class="tabs dl-tabs" role="tablist">${buttons.join('')}</div>`;
   }
 
   /**
@@ -5359,59 +6249,152 @@ function fmtSize(bytes) {
     toast('转存还在进行：稍后到「设置 → 多账号（辅助账号）」看批次状态', 'info');
   }
 
+  function dlOpenPath(task) {
+    const target = String((task && task.target) || '');
+    if (target) {
+      const idx = target.lastIndexOf('/');
+      return idx > 0 ? target.slice(0, idx) : target;
+    }
+    return String((state.downloadStatus && state.downloadStatus.dir) || '');
+  }
+
+  async function openDownloadDir(dirPath) {
+    const target = String(dirPath || '').trim();
+    if (!target) return toast('没有可打开的目录', 'error');
+    try {
+      const sdk = await loadHostSdk();
+      if (sdk) {
+        if (typeof sdk.openFileManager === 'function') {
+          await sdk.openFileManager(target);
+          return;
+        }
+        if (typeof sdk.openFileManagerApp === 'function') {
+          await sdk.openFileManagerApp(target);
+          return;
+        }
+      }
+    } catch {
+      // 宿主不支持时退回复制路径
+    }
+    copyToClipboard(target);
+  }
+
   function renderDownloads() {
     const el = $('#content');
     const tasks = [...(state.downloads || []), ...transferRows()];
     const st = state.downloadStatus || {};
-    const head = `
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <div class="small muted" style="min-width:0;flex:1">
-          保存到：<code>${esc(st.dir || '-')}</code>
-          · 缓存：<code>${esc(st.cacheDir || '-')}</code>
-          ${st.running ? ` · 正在下载 ${st.running}` : ''}${st.queued ? ` · 排队 ${st.queued}` : ''}
-          · 同时 ${esc(st.concurrency || '-')} 个
-        </div>
-        <div class="row" style="flex:none">
-          <button class="btn" data-dl-dir>选择保存目录</button>
-          <button class="btn" data-dl-clear>清空已完成</button>
-          <button class="btn" data-dl-sweep title="把已完成但还留在缓存目录里的文件搬到下载目录">整理缓存</button>
-        </div>
-      </div>`;
+    const sortKey = state.dlSort || 'default';
+    const sorted = [...tasks];
+    if (sortKey === 'name') sorted.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'));
+    else if (sortKey === 'progress') sorted.sort((a, b) => (Number(b.percent) || 0) - (Number(a.percent) || 0));
+    else if (sortKey === 'size') sorted.sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
 
-    const tabs = renderDownloadTabs(tasks);
+    const runningTasks = tasks.filter((t) => t.status === 'running');
+    const running = runningTasks.length;
+    const queued = tasks.filter((t) => t.status === 'queued' || t.status === 'interrupted').length;
+    const doneCount = tasks.filter((t) => t.status === 'done').length;
+    const finishedCount = tasks.filter((t) => ['done', 'cancelled', 'error'].includes(t.status)).length;
+    const totalSpeed = runningTasks.reduce((sum, t) => sum + (Number(t.speed) || 0), 0);
+    const liveText = running
+      ? `下载中${totalSpeed ? ` · ${fmtSpeed(totalSpeed)}` : ''}`
+      : queued ? `排队 ${queued}` : '空闲中';
+    const dirText = st.dir || '-';
+    const cacheText = st.cacheDir || '-';
+
+    const head = `
+      <section class="card dl-console">
+        <div class="dl-console-main">
+          <div class="dl-path-line">
+            <span class="dl-path-label">保存目录</span>
+            <code class="dl-path mono" title="${esc(dirText)}">${esc(dirText)}</code>
+            <button type="button" class="dl-copy" data-dl-copy="${esc(dirText)}" title="复制保存目录" aria-label="复制保存目录">${icon('copy')}</button>
+          </div>
+          <div class="dl-path-line">
+            <span class="dl-path-label">缓存目录</span>
+            <code class="dl-path mono" title="${esc(cacheText)}">${esc(cacheText)}</code>
+            <button type="button" class="dl-copy" data-dl-copy="${esc(cacheText)}" title="复制缓存目录" aria-label="复制缓存目录">${icon('copy')}</button>
+            <button type="button" class="chip dl-conc-chip" data-dl-goto="download" title="去「系统设置 → 下载与转存」修改并发上限">并发上限 ${esc(st.concurrency || 3)}</button>
+          </div>
+        </div>
+        <div class="dl-console-side">
+          <span class="dl-live-badge${running ? ' on' : ''}">${running ? '<i class="dl-pulse"></i>' : ''}${esc(liveText)}</span>
+          <div class="dl-console-actions">
+            <button type="button" class="btn dl-btn-fill" data-dl-dir>${icon('folder')}选择保存目录</button>
+            <button type="button" class="btn" data-dl-sweep title="把已完成但还留在缓存目录里的文件搬到下载目录">${icon('refresh')}整理缓存</button>
+            <button type="button" class="btn ghost btn-text" data-dl-clear ${finishedCount ? '' : 'disabled'}>${icon('trash')}清空已完成</button>
+          </div>
+        </div>
+      </section>`;
+
+    const sortSelect = `<label class="dl-sort-wrap"><span class="small muted">排序</span>
+      <select id="dlSort" aria-label="任务排序">
+        <option value="default" ${sortKey === 'default' ? 'selected' : ''}>默认顺序</option>
+        <option value="name" ${sortKey === 'name' ? 'selected' : ''}>按名称</option>
+        <option value="progress" ${sortKey === 'progress' ? 'selected' : ''}>按进度</option>
+        <option value="size" ${sortKey === 'size' ? 'selected' : ''}>按大小</option>
+      </select>
+    </label>`;
+    const tabs = `<div class="dl-tabs-row">${renderDownloadTabs(sorted)}<div class="dl-tabs-right">${sortSelect}</div></div>`;
+
     if (!tasks.length) {
-      el.innerHTML = `${head}${tabs}<div class="empty">还没有下载任务。<br/>进入「我的文件」，点文件行尾的 ⬇ 就会下载到 NAS 的上面这个目录里。</div>`;
+      el.innerHTML = `
+        <div class="dl-page">
+          ${head}
+          ${tabs}
+          <section class="card dl-empty-card">
+            <div class="dl-empty">
+              <div class="dl-empty-ic">${icon('download')}</div>
+              <div class="dl-empty-title">暂无下载任务</div>
+              <div class="dl-empty-sub">进入「我的文件」，点击文件行尾的下载图标即可添加至 NAS 下载队列</div>
+              <button type="button" class="btn primary" data-go="files">去「我的文件」浏览${icon('arrowRight')}</button>
+            </div>
+          </section>
+        </div>`;
+      bindDlSort();
       return;
     }
 
     const key = dlFilter();
-    const visible = tasks.filter(DL_GROUPS[key].match);
+    const visible = sorted.filter(DL_GROUPS[key].match);
     if (!visible.length) {
       const hint = {
-        all: '还没有下载任务。',
-        active: '当前没有正在下载或排队的任务。',
-        done: '还没有下载完成的任务。',
-        failed: '没有失败的任务。',
+        all: '暂无下载任务',
+        active: '当前没有正在下载或排队的任务',
+        done: '还没有下载完成的任务',
+        failed: '没有失败的任务',
       }[key];
-      el.innerHTML = `${head}${tabs}<div class="empty">${hint}</div>`;
+      el.innerHTML = `
+        <div class="dl-page">
+          ${head}
+          ${tabs}
+          <section class="card dl-empty-card">
+            <div class="dl-empty">
+              <div class="dl-empty-ic">${icon('download')}</div>
+              <div class="dl-empty-title">${esc(hint)}</div>
+              <div class="dl-empty-sub">可以切换上方筛选查看其它状态的任务，或回到「我的文件」添加新的下载</div>
+            </div>
+          </section>
+        </div>`;
+      bindDlSort();
       return;
     }
 
-    const rows = visible
+    const cards = visible
       .map((t) => {
-        const pct = t.status === 'done' ? 100 : t.percent || 0;
+        const pct = t.status === 'done' ? 100 : Math.max(0, Math.min(100, Number(t.percent) || 0));
+        const fileIcon = iconFor({ name: t.name || 'file', isDir: false });
         const actions = [];
         if (t.status === 'running' || t.status === 'queued') {
-          actions.push(`<button class="btn ghost" data-dl-cancel="${esc(t.id)}">取消</button>`);
+          actions.push(`<button type="button" class="row-icon-btn" data-dl-cancel="${esc(t.id)}" title="暂停 / 取消任务" aria-label="暂停 / 取消任务">${icon('pause')}</button>`);
         }
         if (t.status === 'interrupted' || t.status === 'error' || t.status === 'cancelled') {
-          actions.push(`<button class="btn" data-dl-retry="${esc(t.id)}">继续</button>`);
+          actions.push(`<button type="button" class="row-icon-btn" data-dl-retry="${esc(t.id)}" title="继续 / 重试" aria-label="继续 / 重试">${icon('refresh')}</button>`);
         }
         if (t.status === 'error' && t.pickCode) {
-          actions.push(`<button class="btn ghost" data-dl-diag="${esc(t.pickCode)}">诊断</button>`);
+          actions.push(`<button type="button" class="row-icon-btn" data-dl-diag="${esc(t.pickCode)}" title="下载诊断" aria-label="下载诊断">${icon('info')}</button>`);
         }
         if (t.needLogin) {
-          actions.push('<button class="btn" data-dl-relogin="1">重新登录</button>');
+          actions.push('<button type="button" class="btn small" data-dl-relogin="1">重新登录</button>');
         }
         if (
           t.status !== 'transferring' &&
@@ -5421,47 +6404,74 @@ function fmtSize(bytes) {
           hasAuxAccount()
         ) {
           actions.push(
-            `<button class="btn ghost" data-dl-transfer="${esc(t.id)}" title="用辅助账号秒传一份再下载（已下载的部分接着下）">转存</button>`
+            `<button type="button" class="btn small ghost" data-dl-transfer="${esc(t.id)}" title="用辅助账号秒传一份再下载（已下载的部分接着下）">转存</button>`,
           );
         }
         if (t.status !== 'transferring') {
-          actions.push(`<button class="btn ghost danger" data-dl-remove="${esc(t.id)}">删除</button>`);
+          actions.push(`<button type="button" class="row-icon-btn" data-dl-open="${esc(dlOpenPath(t))}" title="打开目录" aria-label="打开目录">${icon('folderOpen')}</button>`);
+          actions.push(`<button type="button" class="row-icon-btn danger" data-dl-remove="${esc(t.id)}" title="删除任务" aria-label="删除任务">${icon('trash')}</button>`);
         }
-        const speedText = t.status === 'running' ? fmtSpeed(t.speed) : '—';
-        // 辅助账号下载的任务加个账号标：主账号是「主」，辅助账号显示脱敏 uid。
         const accountTag =
           t.account && t.account !== 'main'
             ? `<span class="tag" title="由辅助账号下载：${esc(t.account)}">辅助 ${esc(String(t.account).replace(/^a/, ''))}</span>`
             : '';
-        // 多来源：主账号 + 辅助账号同时下同一个文件的不同分段
         const sourceTag =
           t.multiSource && Array.isArray(t.sources) && t.sources.length > 1
             ? `<span class="tag" title="同时用 ${t.sources.length} 个账号下载：${esc(t.sources.map((s) => s.accountId).join(' / '))}">${t.sources.length} 个账号并行</span>`
             : '';
+        let speedLine = '';
+        if (t.status === 'running') {
+          const remain = Math.max(0, (Number(t.total) || 0) - (Number(t.received) || 0));
+          const eta = t.speed > 0 && remain > 0 ? fmtDuration(Math.round(remain / t.speed)) : '';
+          speedLine = `<span class="dl-card-speed mono">${esc(fmtSpeed(t.speed))}${eta ? ` · 剩 ${esc(eta)}` : ''}</span>`;
+        }
+        const statusTone = ['done'].includes(t.status) ? ' done' : ['error', 'cancelled', 'interrupted'].includes(t.status) ? ' error' : '';
         return `
-          <tr data-dlid="${esc(t.id)}">
-            <td class="name">
-              <span class="label" title="${esc(t.name)}">${esc(t.name)}</span>${accountTag}${sourceTag}
-              ${t.error ? `<div class="small" style="color:var(--danger)">${esc(t.error)}</div>` : ''}
-              ${t.status === 'done' && t.target ? `<div class="small muted" title="${esc(t.target)}">已保存到 ${esc(t.target)}</div>` : ''}
-              ${t.status === 'transferring' && t.transferBatch ? '<div class="small muted">正在用辅助账号秒传，建好记录后自动开始下载</div>' : ''}
-            </td>
-            <td style="width:100px" class="small muted">${fmtSize(t.total)}</td>
-            <td style="width:170px"><div class="progress"><span style="width:${pct}%"></span></div></td>
-            <td style="width:64px" class="dl-num">${pct}%</td>
-            <td style="width:96px" class="dl-num">${speedText}</td>
-            <td style="width:150px" class="small muted">${fmtSize(t.received)} / ${fmtSize(t.total)}</td>
-            <td style="width:90px"><span class="dl-status ${esc(t.status)}">${DL_STATUS_TEXT[t.status] || t.status}</span></td>
-            <td class="actions">${actions.join('')}</td>
-          </tr>`;
+          <article class="dl-card${statusTone}" data-dlid="${esc(t.id)}">
+            <div class="dl-card-left">
+              <div class="icon-type ${fileIcon.cls} dl-file-icon">${fileIcon.glyph}</div>
+              <div class="dl-card-main">
+                <div class="dl-card-top">
+                  <span class="dl-card-name" title="${esc(t.name)}">${esc(t.name)}</span>
+                  <span class="dl-card-size small muted">${esc(fmtSize(t.total))}</span>
+                  ${accountTag}${sourceTag}
+                </div>
+                <div class="dl-card-progress">
+                  <div class="progress"><span style="width:${pct}%"></span></div>
+                  <span class="dl-card-pct mono">${pct}%</span>
+                </div>
+                ${t.status === 'transferring' && t.transferBatch ? '<div class="small muted">正在用辅助账号秒传，建好记录后自动开始下载</div>' : ''}
+                ${t.status === 'done' && t.target ? `<div class="dl-card-saved small muted" title="${esc(t.target)}">已保存到 ${esc(t.target)}</div>` : ''}
+                ${t.error ? `<div class="dl-card-err small">${esc(t.error)}</div>` : ''}
+              </div>
+            </div>
+            <div class="dl-card-right">
+              <div class="dl-card-status">
+                <span class="dl-status ${esc(t.status)}">${DL_STATUS_TEXT[t.status] || t.status}</span>
+                ${speedLine}
+              </div>
+              <div class="dl-card-actions">${actions.join('')}</div>
+            </div>
+          </article>`;
       })
       .join('');
 
-    el.innerHTML = `${head}${tabs}
-      <table class="file-table">
-        <thead><tr><th>名称</th><th>大小</th><th>进度</th><th>百分比</th><th>速度</th><th>已下载</th><th>状态</th><th></th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>`;
+    el.innerHTML = `
+      <div class="dl-page">
+        ${head}
+        ${tabs}
+        <div class="dl-list">${cards}</div>
+      </div>`;
+    bindDlSort();
+  }
+
+  function bindDlSort() {
+    const sel = $('#dlSort');
+    if (!sel) return;
+    sel.addEventListener('change', () => {
+      state.dlSort = sel.value || 'default';
+      renderDownloads();
+    });
   }
 
   async function loadDownloads() {
@@ -5472,10 +6482,12 @@ function fmtSize(bytes) {
       state.downloadStatus = data.status || null;
       state.transfers = data.transfer || null;
       const running = (state.downloads || []).filter((t) => t.status === 'running' || t.status === 'queued').length;
-      const badge = $('#dlBadge');
-      if (badge) {
-        badge.hidden = !running;
-        badge.textContent = String(running);
+      for (const id of ['dlBadge', 'dlBadgeTab']) {
+        const badge = $(`#${id}`);
+        if (badge) {
+          badge.hidden = !running;
+          badge.textContent = String(running);
+        }
       }
       if (state.view === 'downloads') renderDownloads();
     } catch (err) {
@@ -5497,276 +6509,365 @@ function fmtSize(bytes) {
     state.dlTimer = null;
   }
 
+  const SETTINGS_TABS = [
+    { id: 'general', label: '常规与账号' },
+    { id: 'download', label: '下载与转存' },
+    { id: 'accounts', label: '多账号加速' },
+    { id: 'limits', label: '风控与索引' },
+    { id: 'storage', label: '数据与存储' },
+  ];
+
   function renderSettings() {
     const user = state.user || {};
     const space = state.space || {};
+    const pct = space.total ? Math.min(100, Math.round((space.used / space.total) * 100)) : 0;
+    const vipLevel = Number(user.vip) || 0;
+    const vipChip = vipLevel > 0 ? `<span class="vip-badge">${vipLevel === 1 ? 'VIP' : `VIP ${vipLevel}`}</span>` : '';
+    const tab = SETTINGS_TABS.some((t) => t.id === state.settingsTab) ? state.settingsTab : 'general';
+    const tabsHtml = `<div class="org-subtabs settings-tabs" id="settingsTabs" role="tablist">
+      ${SETTINGS_TABS.map((t) => `<button type="button" role="tab" class="org-subtab settings-tab${tab === t.id ? ' active' : ''}" aria-selected="${tab === t.id ? 'true' : 'false'}" data-settings-tab="${t.id}">${esc(t.label)}</button>`).join('')}
+    </div>`;
+    const panel = (id, html) => `<div class="settings-panel" data-settings-panel="${id}" ${tab === id ? '' : 'hidden'}>${html}</div>`;
+    const changelogItems = (state.about && Array.isArray(state.about.changelog) ? state.about.changelog : []);
     $('#content').innerHTML = `
-      <div class="cards">
-        <div class="card">
-          <h3>账号</h3>
-          <div class="muted">${esc(user.userName || '未命名')}</div>
-          <div class="small muted">UID ${esc(user.userId || '-')}</div>
-          <button class="btn danger" id="logoutBtn" style="margin-top:12px">退出登录</button>
-        </div>
-        <div class="card">
-          <h3>空间</h3>
-          <div class="muted">已用 ${esc(space.usedText || '-')} / ${esc(space.totalText || '-')}</div>
-          <div class="progress"><span style="width:${space.total ? Math.round((space.used / space.total) * 100) : 0}%"></span></div>
-        </div>
-        <div class="card">
-          <h3>关于</h3>
-          <div class="muted">115 网盘助手 · 飞牛 fnOS 第三方客户端</div>
-          <div class="small muted">版本 <b id="aboutVersion">${esc(state.version || '-')}</b>${state.about && state.about.repo ? ` · <a href="${esc(state.about.repo)}/releases" target="_blank" rel="noreferrer">更新记录</a>` : ''}</div>
-          <div class="small muted" style="margin-top:8px">登录态只保存在 NAS 本地；接口来自 115 网页版，非官方开放平台。</div>
-          <details style="margin-top:10px">
-            <summary class="small" style="cursor:pointer">更新说明（最近 ${(state.about && state.about.changelog ? state.about.changelog.length : 0) || 0} 个版本）</summary>
-            <div id="aboutChangelog" class="small muted" style="margin-top:8px">
-              ${(state.about && Array.isArray(state.about.changelog) ? state.about.changelog : [])
-                .map(
-                  (item) => `<div style="margin-bottom:8px">
-                    <div><b>${esc(item.version)}</b>${item.date ? ` · ${esc(item.date)}` : ''}</div>
-                    <ul style="margin:4px 0 0 18px;padding:0">
-                      ${(item.items || []).map((line) => `<li>${esc(line)}</li>`).join('')}
-                    </ul>
-                  </div>`,
-                )
-                .join('') || '<div class="muted">加载中…</div>'}
-            </div>
-          </details>
-        </div>
-        <div class="card wide">
-          <h3>风控保护</h3>
-          <p class="small muted" style="margin:0 0 10px">115 对同账号请求频率敏感，并发过高会出现「请求过于频繁」甚至临时封控。数值越小越安全，默认值已偏保守。</p>
-          <div class="limits-grid">
-            <div class="field"><label>接口并发</label><input id="limConcurrency" type="number" min="1" max="8" step="1" /></div>
-            <div class="field"><label>请求间隔 (ms)</label><input id="limInterval" type="number" min="0" max="10000" step="50" /></div>
-            <div class="field"><label>每分钟上限</label><input id="limPerMinute" type="number" min="6" max="3000" step="6" /></div>
+      <div class="settings-page" id="settingsPage">
+        ${tabsHtml}
+
+        ${panel('general', `
+          <div class="settings-grid2">
+            <section class="card settings-card">
+              <div class="settings-card-head">
+                <div class="settings-title">账号与登录</div>
+                <button type="button" class="btn danger-outline" id="logoutBtn">退出登录</button>
+              </div>
+              <div class="settings-acc-row">
+                <img class="settings-acc-avatar" src="${esc(user.face || avatarFallback(user.userName))}" alt="" />
+                <div class="settings-acc-main">
+                  <div class="settings-acc-name">${esc(user.userName || '未命名')} ${vipChip}</div>
+                  <div class="settings-acc-uid mono">UID ${esc(user.userId || '-')}</div>
+                </div>
+              </div>
+              <div class="hint">登录态仅保存在 NAS 本地，不会上传到任何第三方</div>
+            </section>
+
+            <section class="card settings-card">
+              <div class="settings-card-head">
+                <div class="settings-title">云端空间</div>
+                <span class="chip ${pct >= 90 ? 'warn' : 'ok'}">${pct}% 已用</span>
+              </div>
+              <div class="settings-space-value">${esc(space.usedText || fmtSize(space.used))} <small>/ ${esc(space.totalText || fmtSize(space.total))}</small></div>
+              <div class="progress"><span class="${pct >= 95 ? 'danger' : pct >= 80 ? 'warn' : ''}" style="width:${pct}%"></span></div>
+              <div class="hint">剩余 ${esc(space.remainText || fmtSize(space.remain))}</div>
+            </section>
           </div>
-          <div class="limits-usage small muted" id="limitsUsage">加载中…</div>
-          <div class="row" style="margin-top:10px; justify-content:flex-end">
-            <button class="btn primary" id="limSave">保存</button>
-          </div>
-        </div>
-        <div class="card wide">
-          <h3>多账号（辅助账号） <span class="small muted" id="accDay" style="font-weight:400"></span></h3>
-          <p class="small muted" style="margin:0 0 10px">
-            115 对单账号每天能下多少有隐性上限（大约 600GB，超了会把速度压到 20MB/s 左右）。
-            默认就是「始终转存加速」：新下载先「秒传」到辅助账号（按内容哈希直接建记录，
-            一个字节都不用传），再用辅助账号整条下载，不等限速检测。辅助账号的 Cookie 只留在后端，不会下发到浏览器。
-          </p>
-          <div class="limits-grid">
-            <div class="field">
-              <label>策略</label>
-              <select id="accMode">
-                <option value="always">始终转存加速：每个新下载都先转存到辅助账号，不等检测（推荐）</option>
-                <option value="auto">自动：检测到主账号限速后才转存</option>
-                <option value="manual">手动：只在下载页点「转存下载」</option>
-                <option value="wait">等待：受限时暂停，等额度恢复</option>
-                <option value="off">关闭：始终用主账号</option>
-              </select>
-              <div class="hint">「始终」= 不再等速度检测，新任务直接走辅助账号下载；「自动」= 主账号连续两分钟低于阈值才转存。</div>
-            </div>
-            <div class="field">
-              <label>每日用量参考 (GB)</label>
-              <input id="accLimit" type="number" min="300" max="1024" step="10" />
-              <div class="hint">只用来展示今日用量，不再当硬门槛——是否换账号由下面的速度决定</div>
-            </div>
-            <div class="field">
-              <label>限速阈值 (MB/s)</label>
-              <input id="accSpeed" type="number" min="1" max="100" step="1" />
-              <div class="hint">下载速度低于它持续约 2 分钟就判定被限速：新任务转存到辅助账号，正在下的任务也会切过去接着下</div>
-            </div>
-            <div class="field">
-              <label>冷却时长 (小时)</label>
-              <input id="accCooldown" type="number" min="1" max="48" step="1" />
-              <div class="hint">判定限速后，这段时间内的新任务都走辅助账号</div>
-            </div>
-            <div class="field">
-              <label>转存位置</label>
-              <div class="hint" style="padding-top:8px">
-                镜像原路径：主账号 <code>/电影/2024/x.mkv</code> 会建在辅助账号同名目录下
+
+          <section class="card settings-card">
+            <div class="settings-card-head">
+              <div>
+                <div class="settings-title">主题</div>
+                <div class="settings-sub">选择「跟随系统」时，飞牛系统切换浅色 / 暗色后应用会自动跟随</div>
               </div>
             </div>
-            <div class="field">
-              <label>下载完删除辅助账号副本</label>
-              <select id="accDelete">
-                <option value="1">是（推荐）</option>
-                <option value="0">否</option>
+            <div class="theme-options" id="themeOptions" role="radiogroup" aria-label="主题">
+              ${themeOptionsHtml()}
+            </div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head">
+              <div>
+                <div class="settings-title">关于与更新记录</div>
+                <div class="settings-sub">115 网盘助手 · 飞牛 fnOS 客户端</div>
+              </div>
+              <span class="chip mono">v${esc(state.version || '-')}</span>
+            </div>
+            <div class="small muted">
+              版本 <b id="aboutVersion">${esc(state.version || '-')}</b>${state.about && state.about.repo ? ` · <a href="${esc(state.about.repo)}/releases" target="_blank" rel="noreferrer">更新记录</a>` : ''}
+              · 非官方第三方客户端，接口来自 115 网页版；登录态只保存在 NAS 本地。
+            </div>
+            <details class="settings-disclosure">
+              <summary class="small">更新说明（最近 ${changelogItems.length} 个版本）</summary>
+              <div id="aboutChangelog" class="small muted" style="margin-top:8px">
+                ${changelogItems.map((item) => `<div style="margin-bottom:8px">
+                  <div><b>${esc(item.version)}</b>${item.date ? ` · ${esc(item.date)}` : ''}</div>
+                  <ul style="margin:4px 0 0 18px;padding:0">
+                    ${(item.items || []).map((line) => `<li>${esc(line)}</li>`).join('')}
+                  </ul>
+                </div>`).join('') || '<div class="muted">加载中…</div>'}
+              </div>
+            </details>
+          </section>
+        `)}
+
+        ${panel('download', `
+          <section class="card settings-card">
+            <div class="settings-card-head"><div class="settings-title">下载目录</div></div>
+            <div class="strm-field">
+              <label for="dlDir">保存目录</label>
+              <div class="settings-input-row">
+                <input id="dlDir" class="mono" placeholder="例如 /vol1/115drive/downloads" style="flex:1;min-width:0" />
+                <button type="button" class="btn" id="dlPick">${icon('folder')}选择目录...</button>
+              </div>
+              <div class="hint" id="dlDirHint">中断任务可在下载任务页断点续传；缓存目录在「数据与存储」页修改</div>
+            </div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head"><div><div class="settings-title">连接与并发参数</div><div class="settings-sub">控制同时下载的任务数与单文件分段连接数</div></div></div>
+            <div class="settings-grid2">
+              <div class="strm-field"><label for="dlConcurrency">同时下载数</label><input id="dlConcurrency" type="number" min="1" max="6" step="1" /><div class="hint">1–6，默认 3；改完保存后立即生效</div></div>
+              <div class="strm-field"><label for="dlSegments">单文件分段数</label><input id="dlSegments" type="number" min="1" max="4" step="1" /><div class="hint">建议 2；填 1 不分段</div></div>
+              <div class="strm-field"><label for="dlBudget">连接预算（总连接数） <span class="strm-help" tabindex="0" title="同时下载 N 个任务时，每个任务分到 floor(预算 / N) 条连接。例如预算 6 + 3 个任务 = 每个任务 2 段；预算 4 + 3 个任务 = 每个任务 1 条（不分段）。">?</span></label><input id="dlBudget" type="number" min="1" max="8" step="1" /><div class="hint">多任务时按任务数均分，不足 2 条自动单连接</div></div>
+              <div class="strm-field"><label for="dlSegMin">分段阈值</label><div class="strm-input-unit"><input id="dlSegMin" type="number" min="0" max="102400" step="1" /><span>MB</span></div><div class="hint">小于此大小不分段</div></div>
+            </div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head"><div><div class="settings-title">进阶与定时</div><div class="settings-sub">并行下载与夜间时段限制</div></div></div>
+            <div class="strm-field">
+              <label for="dlMultiSource">并行下载 <span class="strm-help" tabindex="0" title="默认关闭：转存加速时整条连接走辅助账号，速度更干净。只有两个账号都没被限速时才建议打开并行——打开后主账号也会分走一半连接，主账号限速时反而更慢。">?</span></label>
+              <select id="dlMultiSource">
+                <option value="0">关闭（转存加速：整条走辅助账号，推荐）</option>
+                <option value="1">开启（主账号 + 辅助账号同时下同一个文件）</option>
               </select>
+              <div class="hint">主账号未限速时才建议开启</div>
             </div>
-            <div class="field">
-              <label>秒传未命中时用分享转存兜底</label>
-              <select id="accShareFallback">
-                <option value="1">是（推荐）</option>
-                <option value="0">否，直接回退主账号下载</option>
-              </select>
+            <div class="strm-field" style="max-width:320px">
+              <label for="dlNight">夜间开始时间</label>
+              <input id="dlNight" type="time" />
+              <div class="hint">留空表示不限制夜间时段</div>
             </div>
+          </section>
+
+          <div class="settings-actions settings-actions-bar">
+            <span class="settings-status-line" id="dlUsage">加载中…</span>
+            <div class="right"><button type="button" class="btn primary" id="dlSave">保存设置</button></div>
           </div>
-          <div class="row" style="margin-top:10px; justify-content:flex-end">
-            <button class="btn primary" id="accSave">保存策略</button>
-          </div>
-          <div class="row" style="margin-top:10px; justify-content:space-between; align-items:center">
-            <div class="small muted">转存没成功？用最近一个下载任务跑一次秒传自检，看卡在哪一步。</div>
-            <button class="btn" id="accDiag">检测秒传</button>
-          </div>
-          <div class="limits-usage small muted" id="accUsage" style="margin-top:12px">加载中…</div>
-          <div class="hint" id="accDiagOut" style="margin-top:6px; white-space:pre-wrap"></div>
-          <div id="accList" style="margin-top:10px"></div>
-          <div class="limits-grid" style="margin-top:14px">
-            <div class="field" style="grid-column: span 2">
-              <label>添加辅助账号（粘贴辅助账号的 Cookie）</label>
-              <textarea id="accCookie" rows="3" placeholder="UID=...; CID=...; SEID=...; KID=..." style="width:100%"></textarea>
+        `)}
+
+        ${panel('accounts', `
+          <section class="card settings-card settings-acc-banner">
+            <div class="settings-acc-banner-row">
+              <div class="settings-acc-brief">
+                <span class="chip ok" id="accDay">加载中…</span>
+                <span class="chip" id="accCount">共 0 个</span>
+                <span class="small muted">辅助账号 Cookie 仅保存在本地后端</span>
+              </div>
+              <button type="button" class="btn" id="accDiag">${icon('bolt')}检测秒传</button>
             </div>
-            <div class="field">
-              <label>备注名（可空）</label>
-              <input id="accName" placeholder="例如：小号 A" />
+            <div class="hint" id="accDiagOut" style="white-space:pre-wrap"></div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head"><div><div class="settings-title">转存加速策略</div><div class="settings-sub">主账号接近日限额或限速时，用辅助账号秒传 / 转存接续下载</div></div></div>
+            <div class="settings-grid2">
+              <div class="strm-field">
+                <label for="accMode">策略</label>
+                <select id="accMode">
+                  <option value="always">始终转存加速</option>
+                  <option value="auto">自动</option>
+                  <option value="manual">手动</option>
+                  <option value="wait">等待</option>
+                  <option value="off">关闭</option>
+                </select>
+                <div class="hint">「始终」新任务直接走辅助账号；「自动」检测到限速后再转存</div>
+              </div>
+              <div class="strm-field"><label for="accLimit">每日用量参考</label><div class="strm-input-unit"><input id="accLimit" type="number" min="300" max="1024" step="10" /><span>GB</span></div><div class="hint">仅用于展示今日用量</div></div>
+              <div class="strm-field"><label for="accSpeed">限速阈值</label><div class="strm-input-unit"><input id="accSpeed" type="number" min="1" max="100" step="1" /><span>MB/s</span></div><div class="hint">低于它约 2 分钟判定限速</div></div>
+              <div class="strm-field"><label for="accCooldown">冷却时长</label><div class="strm-input-unit"><input id="accCooldown" type="number" min="1" max="48" step="1" /><span>小时</span></div><div class="hint">判定限速后新任务走辅助账号的时长</div></div>
             </div>
-          </div>
-          <div class="row" style="margin-top:10px; justify-content:flex-end">
-            <button class="btn primary" id="accAdd">添加账号</button>
-          </div>
-        </div>
-        <div class="card wide">
-          <h3>本地索引 <span class="small muted" id="indexState" style="font-weight:400"></span></h3>
-          <p class="small muted" style="margin:0 0 10px">把网盘目录树存到 NAS 本地：浏览目录、搜索都直接读本地文件，不再每次请求 115（大幅降低风控风险）。文件增删改后会自动同步受影响的目录，也可以手动重建。</p>
-          <p class="small muted" id="idxKeep" style="margin:0 0 10px"></p>
-          <div class="limits-grid">
-            <div class="field"><label>同时处理的目录数</label><input id="idxConcurrency" type="number" min="1" max="8" step="1" /></div>
-            <div class="field"><label>扫描间隔 (ms)</label><input id="idxInterval" type="number" min="0" max="5000" step="50" /></div>
-            <div class="field"><label>扫描每分钟上限</label><input id="idxPerMinute" type="number" min="6" max="300" step="6" /></div>
-          </div>
-          <div class="limits-usage small muted" id="idxScanUsage">扫描限流加载中…</div>
-          <div class="limits-grid" style="margin-top:12px">
-            <div class="field">
-              <label>索引深度</label>
-              <select id="idxDepth">
-                <option value="5">前 5 层</option>
-                <option value="10">前 10 层</option>
-                <option value="15">前 15 层</option>
-                <option value="20">前 20 层</option>
-                <option value="30">前 30 层</option>
-                <option value="50">前 50 层</option>
-                <option value="0">不限</option>
-              </select>
-              <div class="hint">只索引到第 N 层，更深的目录不收录（115PRO 的采集设置同样是限深）</div>
+            <div class="settings-switch-grid">
+              <div class="play-switch-row">
+                <div class="play-switch-main"><div class="play-switch-title">下载完删除辅助账号副本</div><div class="hint">推荐开启，避免辅助账号占用空间</div></div>
+                <label class="switch" title="下载完删除辅助账号副本"><input type="checkbox" id="accDelete" checked aria-label="下载完删除辅助账号副本" /><span class="switch-track"></span></label>
+              </div>
+              <div class="play-switch-row">
+                <div class="play-switch-main"><div class="play-switch-title">秒传未命中时用分享转存兜底</div><div class="hint">推荐开启，未命中时改用分享转存</div></div>
+                <label class="switch" title="秒传未命中时用分享转存兜底"><input type="checkbox" id="accShareFallback" checked aria-label="秒传未命中时用分享转存兜底" /><span class="switch-track"></span></label>
+              </div>
             </div>
-            <div class="field">
-              <label>定时更新</label>
-              <select id="idxAuto">
-                <option value="1">开启</option>
-                <option value="0">关闭</option>
-              </select>
+            <div class="settings-actions">
+              <span class="settings-status-line" id="accUsage">加载中…</span>
+              <div class="right"><button type="button" class="btn primary" id="accSave">保存策略</button></div>
             </div>
-            <div class="field">
-              <label>更新频率</label>
-              <select id="idxMode">
-                <option value="interval">每隔 N 小时</option>
-                <option value="daily">每天固定时间</option>
-              </select>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head"><div><div class="settings-title">辅助账号</div><div class="settings-sub">粘贴辅助账号 Cookie 添加；Cookie 仅保存在本地后端，不会下发到浏览器</div></div></div>
+            <div class="acc-list" id="accList"></div>
+            <div class="settings-add-account">
+              <div class="field">
+                <label for="accCookie">Cookie</label>
+                <textarea id="accCookie" rows="3" placeholder="UID=...; CID=...; SEID=...; KID=..." spellcheck="false"></textarea>
+              </div>
+              <div class="settings-add-row">
+                <div class="field"><label for="accName">备注名（可选）</label><input id="accName" placeholder="例如：小号 A" /></div>
+                <button type="button" class="btn" id="accAdd">${icon('plus')}添加账号</button>
+              </div>
             </div>
-            <div class="field" id="idxHoursWrap"><label>间隔（小时）</label><input id="idxHours" type="number" min="1" max="168" step="1" /></div>
-            <div class="field" id="idxTimeWrap" hidden><label>每天几点</label><input id="idxTime" type="time" step="60" /></div>
-            <div class="field">
-              <label>自动核对（正在看的目录）</label>
-              <select id="idxWatch">
+          </section>
+        `)}
+
+        ${panel('limits', `
+          <section class="card settings-card">
+            <div class="settings-card-head">
+              <div>
+                <div class="settings-title">风控保护（API 限流） <span class="strm-help" tabindex="0" title="115 对同账号请求频率敏感，并发过高会出现「请求过于频繁」甚至临时封控；数值越小越安全，默认值已偏保守。">?</span></div>
+                <div class="settings-sub">控制全局接口请求节奏，降低触发 115 风控的概率</div>
+              </div>
+              <span class="settings-stat-pill" id="limitsUsage">加载中…</span>
+            </div>
+            <div class="settings-grid3">
+              <div class="strm-field"><label for="limConcurrency">接口并发</label><input id="limConcurrency" type="number" min="1" max="8" step="1" /></div>
+              <div class="strm-field"><label for="limInterval">请求间隔</label><div class="strm-input-unit"><input id="limInterval" type="number" min="0" max="10000" step="50" /><span>ms</span></div></div>
+              <div class="strm-field"><label for="limPerMinute">每分钟上限</label><input id="limPerMinute" type="number" min="6" max="3000" step="6" /></div>
+            </div>
+            <div class="settings-actions">
+              <span></span>
+              <div class="right"><button type="button" class="btn" id="limSave">保存风控设置</button></div>
+            </div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head">
+              <div class="settings-index-head-left">
+                <div class="settings-title">本地索引 <span class="tag ok" id="indexState">加载中…</span></div>
+                <div class="settings-sub" id="indexUsage">加载中…</div>
+              </div>
+              <div class="settings-path-mono mono" id="idxKeep" title="">—</div>
+            </div>
+            <div class="settings-grid3">
+              <div class="strm-field"><label for="idxConcurrency">同时处理目录数</label><input id="idxConcurrency" type="number" min="1" max="8" step="1" /></div>
+              <div class="strm-field"><label for="idxInterval">扫描间隔</label><div class="strm-input-unit"><input id="idxInterval" type="number" min="0" max="5000" step="50" /><span>ms</span></div></div>
+              <div class="strm-field"><label for="idxPerMinute">每分钟上限</label><input id="idxPerMinute" type="number" min="6" max="300" step="6" /></div>
+            </div>
+            <div class="settings-inline-stats small muted" id="idxScanUsage">扫描限流加载中…</div>
+            <div class="settings-grid2">
+              <div class="strm-field">
+                <label for="idxDepth">索引深度</label>
+                <select id="idxDepth">
+                  <option value="5">前 5 层</option>
+                  <option value="10">前 10 层</option>
+                  <option value="15">前 15 层</option>
+                  <option value="20">前 20 层</option>
+                  <option value="30">前 30 层</option>
+                  <option value="50">前 50 层</option>
+                  <option value="0">不限</option>
+                </select>
+              </div>
+              <div class="strm-field">
+                <label>定时更新</label>
+                <div class="settings-switch-inline">
+                  <label class="switch" title="定时更新"><input type="checkbox" id="idxAuto" aria-label="定时更新" /><span class="switch-track"></span></label>
+                  <span class="small muted">开启后按下方频率自动增量更新</span>
+                </div>
+              </div>
+              <div class="strm-field">
+                <label for="idxMode">更新频率</label>
+                <select id="idxMode">
+                  <option value="interval">每隔 N 小时</option>
+                  <option value="daily">每天固定时间</option>
+                </select>
+              </div>
+              <div class="strm-field" id="idxTimeWrap" hidden>
+                <label for="idxTime">执行时间</label>
+                <input id="idxTime" type="time" step="60" />
+              </div>
+              <div class="strm-field" id="idxHoursWrap" hidden>
+                <label for="idxHours">间隔（小时）</label>
+                <div class="strm-input-unit"><input id="idxHours" type="number" min="1" max="168" step="1" /><span>小时</span></div>
+              </div>
+            </div>
+            <div class="strm-field">
+              <label for="idxWatch">自动核对（正在看的目录）</label>
+              <select id="idxWatch" style="max-width:260px">
                 <option value="0">关闭</option>
                 <option value="15">每 15 秒（默认）</option>
                 <option value="30">每 30 秒</option>
                 <option value="60">每 60 秒</option>
               </select>
-              <div class="hint">只查当前目录，每次 1 个请求；没变就结束，发现变化自动刷新（别人在手机端改了也看得到）。</div>
+              <div class="hint">仅查当前目录，发现变化自动刷新</div>
             </div>
-          </div>
-          <div class="limits-usage small muted" id="idxSchedule">定时更新：读取中…</div>
-          <div class="limits-usage small muted" id="indexUsage">加载中…</div>
-          <div class="progress" id="indexBarWrap" hidden><span id="indexBar" style="width:0%"></span></div>
-          <div class="row" style="margin-top:10px; justify-content:flex-end">
-            <button class="btn" id="indexClear">清空索引</button>
-            <button class="btn" id="indexCancel" hidden>取消扫描</button>
-            <button class="btn" id="idxScheduleSave">保存索引设置</button>
-            <button class="btn primary" id="indexBuild">建立索引</button>
-          </div>
-        </div>
-        <div class="card wide">
-          <h3>下载与转存</h3>
-          <p class="small muted" style="margin:0 0 10px">下载的文件直接存到 NAS 的目录里（浏览器不参与传输）。中断的任务可以从「下载任务」页点「继续」，会从已下载的位置断点续传。</p>
-          <div class="limits-grid">
-            <div class="field" style="grid-column: span 2">
-              <label>保存目录</label>
-              <div class="row" style="gap:8px">
-                <input id="dlDir" placeholder="例如 /vol1/115drive/downloads" style="flex:1" />
-                <button class="btn" id="dlPick" hidden>选择目录…</button>
+            <div class="settings-inline-stats small muted" id="idxSchedule">定时更新：读取中…</div>
+            <div class="progress" id="indexBarWrap" hidden><span id="indexBar" style="width:0%"></span></div>
+            <div class="settings-actions">
+              <button type="button" class="btn danger-outline" id="indexClear">${icon('trash')}清空索引</button>
+              <div class="right">
+                <button type="button" class="btn" id="indexCancel" hidden>取消扫描</button>
+                <button type="button" class="btn" id="idxScheduleSave">保存索引设置</button>
+                <button type="button" class="btn primary" id="indexBuild">建立索引</button>
               </div>
-              <div class="hint" id="dlDirHint">留空则使用默认目录（数据共享盘下的 115drive/downloads）</div>
             </div>
-            <div class="field">
-              <label>同时下载数</label>
-              <input id="dlConcurrency" type="number" min="1" max="6" step="1" />
-              <div class="hint">全局唯一入口，改完立即生效（1–6，默认 3）。手动下载、批量下载、目录同步都按这个数排队。</div>
-            </div>
-            <div class="field">
-              <label>单文件分段数</label>
-              <input id="dlSegments" type="number" min="1" max="4" step="1" />
-              <div class="hint">115 单文件只稳定支持 2 条连接，建议 2；填 1 表示不分段。</div>
-            </div>
-            <div class="field">
-              <label>连接预算（总连接数）</label>
-              <input id="dlBudget" type="number" min="1" max="8" step="1" />
-              <div class="hint">同时下载 N 个任务时，每个任务分到 floor(预算 / N) 条连接。预算 6 + 3 个任务 = 每个任务 2 段；预算 4 + 3 个任务 = 每个任务 1 条（不分段）。</div>
-            </div>
-            <div class="field">
-              <label>分段阈值（MB）</label>
-              <input id="dlSegMin" type="number" min="0" max="102400" step="1" />
-              <div class="hint">小于这个大小的文件不分段，避免小文件多开连接。</div>
-            </div>
-            <div class="field">
-              <label>并行下载</label>
-              <select id="dlMultiSource">
-                <option value="0">关闭（转存加速：整条走辅助账号，推荐）</option>
-                <option value="1">开启（主账号 + 辅助账号同时下同一个文件）</option>
-              </select>
-              <div class="hint">默认关闭：主账号被限速时，秒传/转存到辅助账号后整条连接只走辅助账号，速度才干净。只有两个账号都没被限速时才建议打开并行——打开后主账号也会分走一半连接，主账号限速时反而更慢。</div>
-            </div>
-            <div class="field"><label>夜间开始（HH:MM，可空）</label><input id="dlNight" placeholder="02:00" /></div>
-          </div>
-          <div class="hint">单个文件最多 8 段（115 单链接只稳定支持 2 条连接；开了多账号并行时，主/辅账号各自 2 条，合成 4 条以上）；连接预算 = 同时下载的任务总共能用多少条连接，多任务时按任务数均分，某个任务分到的连接不足 2 条时自动走单连接。分段被拒或字节不符时也会退回单连接，断点续传与失败换链仍然有效。缓存目录在下面的「数据位置」里设置（那里有目录选择器和迁移按钮）。</div>
-          <div class="limits-usage small muted" id="dlUsage">加载中…</div>
-          <div class="row" style="margin-top:10px; justify-content:flex-end">
-            <button class="btn primary" id="dlSave">保存</button>
-          </div>
-        </div>
-        <div class="card wide">
-          <h3>数据位置</h3>
-          <p class="small muted" style="margin:0 0 10px">
-            应用本身装在哪里由飞牛应用中心决定（安装时会让你选存储空间）；这里管的是「运行数据」放在哪个盘。
-            索引、下载缓存都可以挪到别的存储空间，挪完会立即生效，不需要重装。
-          </p>
-          <div class="limits-grid">
-            <div class="field" style="grid-column: span 2">
-              <label>索引目录</label>
-              <input id="strgIndex" readonly />
-              <div class="hint">索引文件（index-&lt;UID&gt;.json）所在目录；换盘后建议重建一次索引。</div>
-            </div>
-            <div class="field" style="grid-column: span 2">
-              <label>下载缓存目录</label>
-              <div class="row" style="gap:8px">
-                <input id="strgCache" readonly style="flex:1" />
-                <button class="btn" id="strgCachePick">修改…</button>
+          </section>
+        `)}
+
+        ${panel('storage', `
+          <section class="card settings-card">
+            <div class="settings-card-head"><div><div class="settings-title">运行数据目录</div><div class="settings-sub">应用安装位置由飞牛应用中心决定；这里管理运行数据放在哪个存储空间</div></div></div>
+            <div class="settings-grid2">
+              <div class="strm-field">
+                <label for="strgIndex">索引目录</label>
+                <div class="settings-input-copy">
+                  <input id="strgIndex" readonly class="mono" />
+                  <button type="button" class="btn icon-only" id="strgIndexCopy" title="复制索引目录" aria-label="复制索引目录">${icon('copy')}</button>
+                </div>
+                <div class="hint">换盘后建议重建一次索引</div>
               </div>
-              <div class="hint">下载中的 .part 文件放这里，下完再移动到「保存目录」。</div>
+              <div class="strm-field">
+                <label for="strgCache">下载缓存目录</label>
+                <div class="settings-input-row">
+                  <input id="strgCache" readonly class="mono" style="flex:1;min-width:0" />
+                  <button type="button" class="btn" id="strgCachePick">修改...</button>
+                </div>
+                <div class="hint">下载中的 .part 文件放这里，下完再移动到保存目录</div>
+              </div>
             </div>
-            <div class="field" style="grid-column: span 2">
-              <label>目标存储空间</label>
-              <select id="strgVol"></select>
-              <div class="hint" id="strgHint">读取中…</div>
+          </section>
+
+          <section class="card settings-card">
+            <div class="settings-card-head"><div><div class="settings-title">迁移到其他存储空间</div><div class="settings-sub">仅移动运行数据目录，不会删除网盘文件</div></div></div>
+            <div class="settings-grid2">
+              <div class="strm-field">
+                <label for="strgVol">目标存储空间</label>
+                <select id="strgVol"></select>
+                <div class="hint" id="strgHint">读取中…</div>
+              </div>
             </div>
-          </div>
-          <div class="row" style="margin-top:10px; justify-content:flex-end">
-            <button class="btn" id="strgMoveCache">把缓存迁过去</button>
-            <button class="btn primary" id="strgMoveIndex">把索引迁过去</button>
-          </div>
-        </div>
+            <div class="settings-actions">
+              <span></span>
+              <div class="right">
+                <button type="button" class="btn" id="strgMoveCache">把缓存迁过去</button>
+                <button type="button" class="btn primary" id="strgMoveIndex">把索引迁过去</button>
+              </div>
+            </div>
+          </section>
+        `)}
       </div>`;
+
+    syncThemeOptions();
+    const applySettingsTab = (nextTab, scroll) => {
+      const valid = SETTINGS_TABS.some((t) => t.id === nextTab) ? nextTab : 'general';
+      state.settingsTab = valid;
+      $$('#settingsTabs [data-settings-tab]').forEach((btn) => {
+        const active = btn.dataset.settingsTab === valid;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        if (active && scroll && btn.scrollIntoView) {
+          try { btn.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch {}
+        }
+      });
+      $$('#settingsPage [data-settings-panel]').forEach((el) => {
+        el.hidden = el.dataset.settingsPanel !== valid;
+      });
+    };
+    $('#settingsTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-settings-tab]');
+      if (!btn) return;
+      applySettingsTab(btn.dataset.settingsTab, true);
+    });
+
+    const idxCopy = $('#strgIndexCopy');
+    if (idxCopy) idxCopy.addEventListener('click', () => copyToClipboard(($('#strgIndex') || {}).value || ''));
 
     const renderVolumes = (data) => {
       const sel = $('#strgVol');
@@ -5784,7 +6885,7 @@ function fmtSize(bytes) {
           return `<option value="${esc(v.path)}">${esc(v.path)} · 剩余 ${esc(fmtSize(free))}</option>`;
         })
         .join('');
-      if (hint) hint.textContent = '迁移只是移动目录，不会删除网盘上的文件。';
+      if (hint) hint.textContent = '仅移动运行数据目录，不会删除网盘文件';
     };
 
     const loadStorage = async () => {
@@ -5858,7 +6959,8 @@ function fmtSize(bytes) {
         }
         const u = data.usage || {};
         const s = u.stats || {};
-        fields.usage.textContent = `已发请求 ${s.requests || 0} · 缓存命中 ${s.cacheHits || 0} · 退避重试 ${s.retries || 0} · 触发冷却 ${s.throttled || 0} 次 · 排队 ${u.pending || 0} · 缓存条目 ${data.cacheSize || 0}`;
+        fields.usage.textContent = `已发 ${s.requests || 0} · 命中 ${s.cacheHits || 0} · 重试 ${s.retries || 0} · 冷却 ${s.throttled || 0}`;
+        fields.usage.title = `已发请求 ${s.requests || 0} · 缓存命中 ${s.cacheHits || 0} · 退避重试 ${s.retries || 0} · 触发冷却 ${s.throttled || 0} 次 · 排队 ${u.pending || 0} · 缓存条目 ${data.cacheSize || 0}`;
       } catch (err) {
         const usage = $('#limitsUsage');
         if (usage) usage.textContent = `读取失败：${err.message}`;
@@ -5920,30 +7022,32 @@ function fmtSize(bytes) {
     const renderAccounts = (data) => {
       if (!accEls.list) return;
       const list = Array.isArray(data.accounts) ? data.accounts : [];
+      const countEl = $('#accCount');
+      if (countEl) countEl.textContent = `共 ${list.length} 个`;
       const rows = list
         .map((a) => {
           const st = a.status || {};
           const usage = a.usage || {};
           return `
-        <div class="acc-row" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)">
-          <div style="flex:1;min-width:0">
-            <div>${esc(a.userName || a.name || a.id)}
-              <span class="small muted">UID ${esc(a.uid || '-')}</span>
+        <div class="acc-row">
+          <div class="acc-main">
+            <div class="acc-name">${esc(a.userName || a.name || a.id)}
+              <span class="small muted mono">UID ${esc(a.uid || '-')}</span>
               ${a.vip ? '<span class="tag">VIP</span>' : ''}
               <span class="tag ${st.state === 'normal' ? '' : 'warn'}">${esc(ACC_STATE_TEXT[st.state] || st.state || '-')}</span>
             </div>
-            <div class="small muted">
+            <div class="small muted acc-meta">
               今日 ${fmtSize(usage.today || 0)}${usage.limit ? ` / ${fmtSize(usage.limit)}` : ' / 不限'}
               ${st.reason ? ` · ${esc(st.reason)}` : ''}
               ${a.lastError ? ` · ${esc(a.lastError)}` : ''}
             </div>
           </div>
-          <button class="btn" data-acc-test="${esc(a.id)}">测试</button>
-          <button class="btn danger" data-acc-del="${esc(a.id)}">删除</button>
+          <button type="button" class="btn small" data-acc-test="${esc(a.id)}">测试</button>
+          <button type="button" class="btn small danger-outline" data-acc-del="${esc(a.id)}">删除</button>
         </div>`;
         })
         .join('');
-      accEls.list.innerHTML = rows || '<div class="small muted">还没有辅助账号。把一个小号的 Cookie 粘在下面就能加进来。</div>';
+      accEls.list.innerHTML = rows || '<div class="settings-empty"><div class="settings-empty-ic">' + icon('user') + '</div><div class="small muted">还没有辅助账号，把一个小号的 Cookie 粘在下方即可添加</div></div>';
       const main = data.main || {};
       const mUsage = main.usage || {};
       const mState = (main.status && main.status.state) || 'normal';
@@ -5961,8 +7065,8 @@ function fmtSize(bytes) {
         if (accEls.limit && p.dailyLimitGB) accEls.limit.value = p.dailyLimitGB;
         if (accEls.speed && p.throttleMBps) accEls.speed.value = p.throttleMBps;
         if (accEls.cooldown && p.cooldownHours) accEls.cooldown.value = p.cooldownHours;
-        if (accEls.del) accEls.del.value = p.deleteAfterDownload === false ? '0' : '1';
-        if (accEls.fallback) accEls.fallback.value = p.shareFallback === false ? '0' : '1';
+        if (accEls.del) accEls.del.checked = p.deleteAfterDownload === false ? false : true;
+        if (accEls.fallback) accEls.fallback.checked = p.shareFallback === false ? false : true;
         renderAccounts(data);
         state.accounts = data;
         const batches = data.transfer && Array.isArray(data.transfer.batches) ? data.transfer.batches : [];
@@ -6012,8 +7116,8 @@ function fmtSize(bytes) {
           dailyLimitGB: Number(accEls.limit ? accEls.limit.value : 600),
           throttleMBps: Number(accEls.speed ? accEls.speed.value : 10),
           cooldownHours: Number(accEls.cooldown ? accEls.cooldown.value : 6),
-          deleteAfterDownload: accEls.del ? accEls.del.value !== '0' : true,
-          shareFallback: accEls.fallback ? accEls.fallback.value !== '0' : true,
+          deleteAfterDownload: accEls.del ? Boolean(accEls.del.checked) : true,
+          shareFallback: accEls.fallback ? Boolean(accEls.fallback.checked) : true,
         };
         if (!Number.isFinite(body.dailyLimitGB) || body.dailyLimitGB < 300 || body.dailyLimitGB > 1024) {
           return toast('每日用量参考请填 300–1024 GB', 'err');
@@ -6064,7 +7168,7 @@ function fmtSize(bytes) {
               .filter((k) => k !== 'raw')
               .map((k) => `${k}=${JSON.stringify(d[k])}`)
               .join(' ');
-            return `${s.ok ? '✓' : '✗'} ${s.step}${extra ? '：' + extra : ''}`;
+            return `${s.ok ? icon('check') : icon('x')} ${s.step}${extra ? '：' + extra : ''}`;
           });
           if (r.error) lines.push(`结论：${r.error}`);
           else lines.push('结论：秒传可用');
@@ -6129,7 +7233,7 @@ function fmtSize(bytes) {
           }
           if (dlEls.usage) {
             const perTask = Math.max(1, Math.floor((st.connBudget || 4) / Math.max(1, st.running || 1)));
-            dlEls.usage.textContent = `当前目录 ${st.dir || '-'} · 缓存 ${st.cacheDir || '-'} · 同时 ${st.concurrency || 3} 个 · 连接预算 ${st.connBudget || 4} 条 · 当前每任务 ${st.running ? perTask : st.segments || 2} 段 · 多账号并行 ${st.multiSource === false ? '关' : '开'} · 运行中 ${st.running || 0} · 排队 ${st.queued || 0}`;
+            dlEls.usage.textContent = `当前每任务 ${st.running ? perTask : st.segments || 2} 段 · 运行中 ${st.running || 0} · 排队 ${st.queued || 0}`;
           }
         } catch (err) {
           if (dlEls.usage) dlEls.usage.textContent = `读取失败：${err.message}`;
@@ -6150,34 +7254,7 @@ function fmtSize(bytes) {
           }
         });
       }
-      // 同时下载数：改完立即写盘并生效，不等「保存」按钮（这是全局唯一入口）。
-      if (dlEls.concurrency) {
-        // 记下改之前的值：保存失败时要真的退回去（loadNas 会因为焦点停在
-        // 输入框上而跳过回填，光调 loadNas 看起来像「已恢复」其实没有）。
-        dlEls.concurrency.addEventListener('focus', () => {
-          dlEls.concurrency.dataset.prev = dlEls.concurrency.value;
-        });
-        dlEls.concurrency.addEventListener('change', async () => {
-          const previous =
-            dlEls.concurrency.dataset.prev ||
-            (state.downloadStatus && state.downloadStatus.concurrency) ||
-            3;
-          const value = Number(dlEls.concurrency.value);
-          if (!Number.isFinite(value) || value < 1 || value > 6) {
-            dlEls.concurrency.value = previous;
-            return toast('同时下载数请填 1–6', 'error');
-          }
-          try {
-            const res = await api('/api/limits', { method: 'POST', body: { downloadConcurrency: value } });
-            toast(`已改为同时下载 ${res.limits.downloadConcurrency} 个，立即生效`, 'ok');
-            dlEls.concurrency.dataset.prev = String(res.limits.downloadConcurrency);
-            loadNas();
-          } catch (err) {
-            dlEls.concurrency.value = previous;
-            toast(`同时下载数没有保存成功：${err.message}`, 'error');
-          }
-        });
-      }
+      // 同时下载数随底部「保存设置」一起提交（/api/limits downloadConcurrency），不再单独即时保存。
       // 并行下载开关：切了就立刻生效并写盘，不依赖下面「保存」按钮。
       // 以前只在保存时提交，轮询刷回服务端旧值，看起来就是「切了没反应、自己关掉」。
       if (dlEls.multiSource) {
@@ -6206,6 +7283,8 @@ function fmtSize(bytes) {
           return toast('夜间开始时间请用 HH:MM 格式，例如 02:00', 'error');
         }
         try {
+          const concurrency = Number(dlEls.concurrency ? dlEls.concurrency.value : 3);
+          if (!Number.isFinite(concurrency) || concurrency < 1 || concurrency > 6) return toast('同时下载数请填 1–6', 'error');
           const segments = Number(dlEls.segments ? dlEls.segments.value : 2);
           if (!Number.isFinite(segments) || segments < 1 || segments > 4) return toast('分段数请填 1–4', 'error');
           const segmentMinMB = Number(dlEls.segMin ? dlEls.segMin.value : 256);
@@ -6217,10 +7296,13 @@ function fmtSize(bytes) {
           // 系统选择器模式下目录已经授权并保存过，不再把手输值提交上去。
           if (!hostPicker) body.dir = dlEls.dir.value.trim();
           const st = await api('/api/nas/settings', { method: 'POST', body });
+          await api('/api/limits', { method: 'POST', body: { downloadConcurrency: Math.round(concurrency) } }).catch(() => {});
           toast('已保存');
           if (dlEls.usage) {
-            dlEls.usage.textContent = `当前目录 ${st.dir || '-'} · 同时 ${st.concurrency} 个 · 连接预算 ${st.connBudget || 4} 条 · 运行中 ${st.running || 0} · 排队 ${st.queued || 0}`;
+            const perTask = Math.max(1, Math.floor((st.connBudget || 4) / Math.max(1, st.running || 1)));
+            dlEls.usage.textContent = `当前每任务 ${st.running ? perTask : st.segments || 2} 段 · 运行中 ${st.running || 0} · 排队 ${st.queued || 0}`;
           }
+          loadNas();
         } catch (err) {
           handleError(err);
         }
@@ -6265,7 +7347,7 @@ function fmtSize(bytes) {
       if (!schedule || !indexEls.schedule) return;
       if (!editingSchedule()) {
         if (indexEls.depth) indexEls.depth.value = String(schedule.maxDepth ?? 20);
-        if (indexEls.auto) indexEls.auto.value = schedule.enabled ? '1' : '0';
+        if (indexEls.auto) indexEls.auto.checked = Boolean(schedule.enabled);
         if (indexEls.mode) indexEls.mode.value = schedule.mode === 'daily' ? 'daily' : 'interval';
         if (indexEls.hours) indexEls.hours.value = String(schedule.hours ?? 24);
         if (indexEls.time) indexEls.time.value = schedule.time || '03:00';
@@ -6283,7 +7365,7 @@ function fmtSize(bytes) {
     if (indexEls.saveSchedule) {
       indexEls.saveSchedule.addEventListener('click', async () => {
         const payload = {
-          enabled: indexEls.auto.value === '1',
+          enabled: Boolean(indexEls.auto.checked),
           mode: indexEls.mode.value === 'daily' ? 'daily' : 'interval',
           maxDepth: Number(indexEls.depth.value),
         };
@@ -6325,6 +7407,7 @@ function fmtSize(bytes) {
       }
       const scanning = data.state === 'scanning';
       const p = data.progress || {};
+      if (indexEls.state) indexEls.state.className = scanning ? 'tag warn' : data.ready ? 'tag ok' : 'tag plain';
       if (scanning) {
         const done = Number(p.dirs) || 0;
         const pending = Number(p.queue) || 0;
@@ -6342,12 +7425,15 @@ function fmtSize(bytes) {
       } else if (data.ready) {
         const when = data.scannedAt ? new Date(data.scannedAt).toLocaleString() : '未知';
         indexEls.state.textContent = '已就绪';
-        indexEls.usage.textContent = `${data.total} 项（${data.dirs} 目录 / ${data.files} 文件）· 建立于 ${when}${data.error ? ` · 有错误：${data.error}` : ''}`;
+        indexEls.usage.textContent = `${data.total} 项 · ${data.dirs} 目录 / ${data.files} 文件${data.error ? ` · 有错误：${data.error}` : ''}${data.scannedAt ? ` · 建立于 ${when}` : ''}`;
         // 索引文件在数据目录里，升级应用、退出/重新登录都会沿用；只有「重建索引」才会覆盖。
         const keep = data.loadedFrom && data.file && data.loadedFrom !== data.file
           ? ` · 本次沿用 ${String(data.loadedFrom).split(/[\\/]/).pop()}`
           : '';
-        if (indexEls.keep) indexEls.keep.textContent = `索引文件：${data.file || '-'}（升级应用、重新登录都会保留，只有「重建索引」才会覆盖）${keep}`;
+        if (indexEls.keep) {
+          indexEls.keep.textContent = data.file || '—';
+          indexEls.keep.title = `索引文件：${data.file || '-'}（升级应用、重新登录都会保留，只有「重建索引」才会覆盖）${keep}`;
+        }
         indexEls.barWrap.hidden = true;
       } else {
         indexEls.state.textContent = '未建立';
@@ -6357,9 +7443,13 @@ function fmtSize(bytes) {
             ? `上次建立失败：${data.error}（可重新尝试）`
             : '还没有本地索引，浏览和搜索仍然走 115 接口（较慢，也更容易触发风控）。';
         if (indexEls.keep) {
-          indexEls.keep.textContent = data.file
-            ? `索引文件会存在 ${data.file}，升级应用、退出或重新登录都不会删；只有「重建索引」才会覆盖它。`
-            : '';
+          if (data.file) {
+            indexEls.keep.textContent = data.file;
+            indexEls.keep.title = `索引文件会存在 ${data.file}，升级应用、退出或重新登录都不会删；只有「重建索引」才会覆盖它。`;
+          } else {
+            indexEls.keep.textContent = '—';
+            indexEls.keep.title = '';
+          }
         }
         indexEls.barWrap.hidden = true;
       }
@@ -6439,8 +7529,13 @@ function fmtSize(bytes) {
       }
       return;
     }
-    if (state.view === 'playback') renderPlayback();
-    else if (state.view === 'play302') renderPlay302();
+    if (state.view === 'playback') {
+      if (state.strmDirty) updatePlaybackRuntime();
+      else renderPlayback();
+    } else if (state.view === 'play302') {
+      if (state.playDirty) refreshPlayRunPanel();
+      else renderPlay302();
+    }
     syncStrmTimer();
   }
 
@@ -6461,230 +7556,543 @@ function fmtSize(bytes) {
     }
   }
 
-  function strmProgressLine(st) {
+  function strmDraftFromSettings(s) {
+    const src = s || {};
+    const cids = Array.isArray(src.cids) ? src.cids.map(String) : [];
+    const cidItems = Array.isArray(src.cidItems) && src.cidItems.length
+      ? src.cidItems.map((it) => ({ id: String(it.id), name: String(it.name || it.id), path: String(it.path || it.name || it.id) }))
+      : cids.map((id) => ({ id, name: id, path: id }));
+    return {
+      dir: String(src.dir || ''),
+      cids,
+      cidItems,
+      enabled: src.enabled !== false,
+      intervalMinutes: Number(src.intervalMinutes) || 30,
+      fullIntervalHours: Number(src.fullIntervalHours) || 24,
+      concurrency: Number(src.concurrency) || 3,
+      minSizeMB: Number(src.minSizeMB) || 0,
+      extensions: Array.isArray(src.extensions) ? src.extensions.join(',') : '',
+      excludes: Array.isArray(src.excludes) ? src.excludes.join(',') : '',
+    };
+  }
+
+  function strmDraftFromDom() {
+    const d = state.strmDraft || strmDraftFromSettings((state.strm && state.strm.settings) || {});
+    const val = (sel) => ($(sel) || {}).value;
+    const num = (sel) => Number(val(sel));
+    return {
+      ...d,
+      dir: String(val('#strmDir') || '').trim(),
+      enabled: ($('#strmAuto') || {}).checked !== false,
+      intervalMinutes: num('#strmInterval'),
+      fullIntervalHours: num('#strmFullEvery'),
+      concurrency: num('#strmConc'),
+      minSizeMB: num('#strmMinMB'),
+      extensions: String(val('#strmExts') || '').trim(),
+      excludes: String(val('#strmExcludes') || '').trim(),
+    };
+  }
+
+  function strmFiltersSummary(d) {
+    const excludes = String((d && d.excludes) || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean).length;
+    const minSize = Number(d && d.minSizeMB) || 0;
+    const conc = Number(d && d.concurrency) || 3;
+    return `并发 ${conc} · ${minSize > 0 ? `≥${minSize}MB` : '不限体积'} · ${excludes} 个排除词`;
+  }
+
+  function strmPreviewLineHtml(st) {
+    const dry = st && st.lastDryRun;
+    if (!dry) return '<span class="muted small">还没有预览结果；点「预览变更」查看本次会新建 / 更新 / 删除哪些文件</span>';
+    const stats = dry.stats || {};
+    const n = (v) => Number(v) || 0;
+    const tag = (label, value, tone) => `<span class="strm-diff${value > 0 ? ' ' + tone : ''}">${label} ${value}</span>`;
+    return `<span class="muted small">上次预览 ${esc(fmtDateTime(dry.at))}</span>
+      ${tag('新建', n(stats.create), 'ok')}
+      ${tag('更新', n(stats.update), 'info')}
+      ${tag('删除', n(stats.remove), 'danger')}
+      <span class="strm-diff">未变 ${n(stats.unchanged)}</span>`;
+  }
+
+  function strmRunPanelHtml(st) {
+    const running = st.state === 'running';
     const p = st.progress || {};
-    if (!p.totalFiles) return '空闲';
-    const pct = p.totalFiles ? Math.min(100, Math.round((p.done / p.totalFiles) * 100)) : 0;
-    const bits = [`${p.done || 0}/${p.totalFiles} 个文件`];
-    if (p.created) bits.push(`新建 ${p.created}`);
-    if (p.removed) bits.push(`删除 ${p.removed}`);
-    if (p.failed) bits.push(`失败 ${p.failed}`);
-    if (p.current) bits.push(`当前 ${p.current}`);
-    return `${pct}% · ${bits.join(' · ')}`;
+    const totalFiles = Number(p.totalFiles) || Number(st.total) || 0;
+    const done = Number(p.done) || 0;
+    const pct = totalFiles ? Math.min(100, Math.round((done / totalFiles) * 100)) : 0;
+    const lastRun = st.lastRunAt ? fmtDateTime(st.lastRunAt) : '还没有生成过';
+    const modeBadge = st.lastMode === 'full'
+      ? '<span class="strm-mini full">全量</span>'
+      : st.lastMode === 'incremental' ? '<span class="strm-mini inc">增量</span>' : '';
+    const scheduleOn = st.schedule && st.schedule.enabled;
+    return `
+      <div class="strm-run-top">
+        <div class="strm-run-head">
+          <div class="strm-title-row">
+            <h3>STRM 媒体库</h3>
+            <span class="strm-help" tabindex="0" title="把本地索引里的视频写成一行播放地址的 .strm 文件（/p/文件id?sig=…），Emby / Jellyfin / Infuse 扫描目录即可播放；115 直链在播放时现场换，不写进文件也不会过期。">?</span>
+          </div>
+          <div class="strm-run-sub">将索引视频生成 .strm 文件供 Emby / Jellyfin / Infuse 扫描，播放时实时换取直链</div>
+        </div>
+        <div class="strm-run-actions">
+          <button type="button" class="btn primary" id="strmScan" ${running ? 'disabled' : ''} title="仅比对本地索引，不请求 115">${icon('bolt')}增量生成</button>
+          <button type="button" class="btn" id="strmPreview">${icon('eye')}预览变更</button>
+          <div class="strm-more">
+            <button type="button" class="btn icon-only" id="strmMoreBtn" title="更多操作" aria-label="更多操作" aria-haspopup="true" aria-expanded="false">${icon('more')}</button>
+            <div class="strm-more-menu" id="strmMoreMenu" hidden>
+              <button type="button" id="strmRebuild" ${running ? 'disabled' : ''}>
+                <b>全量重建</b>
+                <span>清空清单并按本地索引重新生成，清理云端已删除文件；生成中不可用</span>
+              </button>
+            </div>
+          </div>
+          ${running ? `<button type="button" class="btn danger" id="strmCancel">${icon('x')}取消任务</button>` : ''}
+        </div>
+      </div>
+
+      <div class="strm-kpis">
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">已生成</div>
+          <div class="strm-kpi-v">${fmtCount(st.total || 0)}<span>个</span></div>
+        </div>
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">上次运行</div>
+          <div class="strm-kpi-v sm">${esc(lastRun)} ${modeBadge}</div>
+        </div>
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">下次增量</div>
+          <div class="strm-kpi-v sm">${scheduleOn ? esc(fmtDateTime(st.schedule.nextIncrementalAt || 0)) : '已关闭自动同步'}</div>
+        </div>
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">下次全量</div>
+          <div class="strm-kpi-v sm">${scheduleOn ? esc(fmtDateTime(st.schedule.nextFullAt || 0)) : '—'}</div>
+        </div>
+      </div>
+
+      <div class="strm-progress-row">
+        <div class="progress strm-progress" id="strmBarWrap"><span id="strmBar" style="width:${pct}%"></span></div>
+        <span class="strm-progress-text mono" id="strmProgressText">${pct}% · ${done}/${totalFiles}</span>
+      </div>
+      <div class="strm-last" id="strmLast">${strmPreviewLineHtml(st)}</div>
+      ${st.error ? `<div class="strm-error small">${esc(st.error)}</div>` : ''}
+      ${running && p.current ? `<div class="small muted">当前：${esc(p.current)}</div>` : ''}`;
   }
 
   function renderPlayback() {
     const st = state.strm || {};
     const s = st.settings || {};
-    const running = st.state === 'running';
-    const playPort = Number(s.port) || 8099;
-    const baseIp = String(s.baseUrl || '').replace(/^https?:\/\//, '').replace(/:\d+$/, '');
-    const secretTip = s.hasSecret ? '已有密钥（换一次会让所有播放地址失效）' : '还没有密钥（第一次生成时自动创建）';
+    if (!state.strmDirty || !state.strmDraft) state.strmDraft = strmDraftFromSettings(s);
+    const d = state.strmDraft;
+    const playBase = String(st.playUrl || '').replace(/\/p$/, '');
+    const playPreview = playBase ? `${playBase}/p/<文件id>?sig=...` : '未设置（前往「302 播放」填写本机 IP）';
+    const scopeItems = Array.isArray(d.cidItems) ? d.cidItems : [];
+    const secretConfigured = Boolean(s.hasSecret);
+
     $('#content').innerHTML = `
-      <div class="strm-grid">
-        <div class="card">
-          <h3>STRM 媒体库</h3>
-          <p class="muted small">把索引里的视频写成 <code>.strm</code> 文件，Emby / Jellyfin / Infuse 直接扫描这个目录就能播放。
-            文件里只是一行播放地址，115 的直链每次播放时现场换，不会过期，也不会写进文件。</p>
-          ${s.migrationRequired ? '<div class="banner warn">安装端口/播放地址和旧版本不一致，旧 STRM 里的端口已失效；应用正在自动重建一次。如果一直失败，请点下面「全量重建」。</div>' : ''}
+      <div class="strm-page">
+        <section class="card strm-run" id="strmRunPanel">${strmRunPanelHtml(st)}</section>
 
-          <div class="field">
-            <label>输出目录</label>
-            <div class="row" style="gap:8px">
-              <input id="strmDir" value="${esc(s.dir || '')}" placeholder="例如 /vol1/1000/影视/STRM" style="flex:1" />
-              <button class="btn" id="strmPick">选择文件夹</button>
-            </div>
-            <div class="hint">必须在数据共享盘或已授权的目录里；留空则不生成。</div>
-          </div>
+        ${s.migrationRequired ? '<div class="banner warn">安装端口/播放地址和旧版本不一致，旧 STRM 里的端口已失效；应用正在自动重建一次。如果一直失败，请点右上角更多里的「全量重建」。</div>' : ''}
 
-          <div class="banner" style="margin-bottom:12px;background:#eef4ff;border:1px solid #dbe7ff">
-            播放方式已经拆到独立页面：302 直连、严格模式、代理回退都在
-            <a class="link" href="?view=play302" data-go="play302">「302 播放」</a> 里配置。这里只负责生成文件。
-          </div>
-
-          <div class="field">
-            <label>播放地址（在「302 播放」页修改）</label>
-            <div class="row" style="gap:8px">
-              <input id="strmBase" value="${esc(baseIp)}" readonly style="flex:1" placeholder="还没有设置本机 IP" />
-              <a class="btn" href="?view=play302" data-go="play302">去修改</a>
-            </div>
-            <div class="hint">只填本机 IP；端口固定使用 fnOS 安装时选择的 <code>${playPort}</code>。生成的 STRM 会显式写成 <code>http://IP:${playPort}/p/&lt;文件id&gt;?sig=…</code>。</div>
-          </div>
-
-          <div class="row" style="gap:12px;flex-wrap:wrap">
-            <div class="field" style="flex:1;min-width:140px">
-              <label>同时换链</label>
-              <input id="strmConc" type="number" min="1" max="8" value="${Number(s.concurrency) || 3}" />
-            </div>
-            <div class="field" style="flex:1;min-width:140px">
-              <label>最小体积（MB，0 不限）</label>
-              <input id="strmMinMB" type="number" min="0" value="${Number(s.minSizeMB) || 0}" />
-            </div>
-          </div>
-
-          <div class="field">
-            <label>视频扩展名（留空用内置列表）</label>
-            <input id="strmExts" value="${esc((s.extensions || []).join(','))}" placeholder="mkv,mp4,ts" />
-          </div>
-
-          <div class="field">
-            <label>排除词（文件名里含这些就不生成）</label>
-            <input id="strmExcludes" value="${esc((s.excludes || []).join(','))}" placeholder="sample,trailer,预告" />
-          </div>
-
-          <div class="field">
-            <label>
-              <input type="checkbox" id="strmAuto" ${s.enabled === false ? '' : 'checked'} style="width:auto;margin-right:6px" />
-              自动同步（每 <span id="strmIncLabel">${Number(s.intervalMinutes) || 30}</span> 分钟增量，每 <span id="strmFullLabel">${Number(s.fullIntervalHours) || 24}</span> 小时全量）
-            </label>
-            <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:8px">
-              <div class="field" style="flex:1;min-width:150px">
-                <label>增量间隔（分钟）</label>
-                <input id="strmInterval" type="number" min="5" max="1440" value="${Number(s.intervalMinutes) || 30}" />
-              </div>
-              <div class="field" style="flex:1;min-width:150px">
-                <label>全量间隔（小时）</label>
-                <input id="strmFullEvery" type="number" min="1" max="168" value="${Number(s.fullIntervalHours) || 24}" />
+        <div class="strm-config">
+          <div class="card strm-card">
+            <div class="strm-card-head">
+              <div>
+                <h3>目录与播放联动</h3>
+                <div class="strm-card-sub">设置 STRM 输出位置、同步范围与播放地址</div>
               </div>
             </div>
-            <div class="hint">增量只扫本地索引做差异（不请求 115）；全量会先认领输出目录里已有的 strm，再清理网盘上已删除的文件。</div>
+
+            <div class="strm-field">
+              <label for="strmDir">输出目录</label>
+              <div class="strm-input-row">
+                <input id="strmDir" class="mono" value="${esc(d.dir)}" placeholder="例如 /vol2/1000/media/strm" autocomplete="off" />
+                <button type="button" class="btn" id="strmPick">${icon('folder')}选择文件夹</button>
+              </div>
+              <div class="hint">需位于数据共享盘或已授权目录，留空则不生成</div>
+            </div>
+
+            <div class="strm-field">
+              <label>同步目录</label>
+              <div class="strm-scope-row">
+                <div class="strm-scope-chips" id="strmScopeChips">
+                  ${scopeItems.length
+                    ? scopeItems.map((item) => `<span class="chip strm-scope-chip" title="路径：${esc(item.path || item.name)}">${icon('folder')}<span class="strm-scope-path">${esc(item.path || item.name)}</span><button type="button" class="chip-x" data-scope-remove="${esc(item.id)}" title="移除" aria-label="移除">×</button></span>`).join('')
+                    : '<span class="strm-scope-empty">当前范围：整个网盘</span>'}
+                </div>
+                <div class="strm-scope-btns">
+                  <button type="button" class="btn" id="strmScopePick">${icon('folderPlus')}选择目录</button>
+                  ${scopeItems.length ? '<button type="button" class="btn ghost btn-text" id="strmScopeClear">清空</button>' : ''}
+                </div>
+              </div>
+              <div class="hint">仅同步所选目录及其子目录，留空同步整个网盘；修改后点「增量生成」生效</div>
+            </div>
+
+            <div class="strm-linkbar">
+              <div class="strm-linkbar-ic">${icon('play')}</div>
+              <div class="strm-linkbar-main">
+                <div class="strm-linkbar-url mono" title="${esc(playPreview)}">播放地址：${esc(playPreview)}</div>
+                <div class="strm-linkbar-sub">IP、直链模式与代理回退请在「302 播放」页统一配置</div>
+              </div>
+              <a class="strm-linkbar-go" href="?view=play302" data-go="play302">前往 302 播放配置 ${icon('arrowRight')}</a>
+            </div>
           </div>
 
-          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
-            <button class="btn primary" id="strmSave">保存设置</button>
-            <button class="btn" id="strmPreview">预览变更</button>
-            <button class="btn primary" id="strmScan" ${running ? 'disabled' : ''} title="只和本地索引比，不请求 115">增量生成</button>
-            <button class="btn" id="strmRebuild" ${running ? 'disabled' : ''} title="清空清单后全量重来，会清理网盘上已删文件对应的 strm">全量重建</button>
-            <button class="btn" id="strmCancel" ${running ? '' : 'disabled'}>取消</button>
-            <button class="btn" id="strmRotate">更换密钥</button>
+          <div class="card strm-card">
+            <div class="strm-card-head">
+              <div>
+                <h3>定时自动同步</h3>
+                <div class="strm-card-sub">增量仅扫本地索引，全量自动清理云端已删文件</div>
+              </div>
+              <label class="switch" title="开启 / 关闭自动同步">
+                <input type="checkbox" id="strmAuto" ${d.enabled ? 'checked' : ''} aria-label="定时自动同步" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="strm-grid2${d.enabled ? '' : ' is-disabled'}" id="strmScheduleFields">
+              <div class="strm-field">
+                <label for="strmInterval">增量间隔</label>
+                <div class="strm-input-unit">
+                  <input id="strmInterval" type="number" min="5" max="1440" value="${Number(d.intervalMinutes) || 30}" ${d.enabled ? '' : 'disabled'} />
+                  <span>分钟</span>
+                </div>
+              </div>
+              <div class="strm-field">
+                <label for="strmFullEvery">全量间隔</label>
+                <div class="strm-input-unit">
+                  <input id="strmFullEvery" type="number" min="1" max="168" value="${Number(d.fullIntervalHours) || 24}" ${d.enabled ? '' : 'disabled'} />
+                  <span>小时</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="hint" style="margin-top:8px">「增量生成」只比本地索引、不请求 115，日常加片点一下就好；「全量重建」清空清单后重来，能清掉网盘上已删除文件对应的 strm。生成中两个按钮都会禁用。</div>
-          <div class="hint" style="margin-top:8px">${esc(secretTip)}</div>
+
+          <div class="card strm-card strm-collapsible${state.strmFiltersOpen ? ' open' : ''}" id="strmFiltersCard">
+            <div class="strm-card-head strm-collapse-head" id="strmFiltersToggle" role="button" tabindex="0" aria-expanded="${state.strmFiltersOpen ? 'true' : 'false'}">
+              <div>
+                <h3>筛选与性能规则</h3>
+                <div class="strm-card-sub">控制换链并发、体积门槛、扩展名与排除词</div>
+              </div>
+              <div class="strm-collapse-right">
+                <span class="strm-summary" id="strmFiltersSummary">${esc(strmFiltersSummary(d))}</span>
+                <span class="strm-chevron">${icon('chevronDown')}</span>
+              </div>
+            </div>
+            <div class="strm-collapse-body" id="strmFiltersBody" ${state.strmFiltersOpen ? '' : 'hidden'}>
+              <div class="strm-grid2">
+                <div class="strm-field">
+                  <label for="strmConc">同时换链</label>
+                  <div class="strm-input-unit"><input id="strmConc" type="number" min="1" max="8" value="${Number(d.concurrency) || 3}" /><span>个</span></div>
+                </div>
+                <div class="strm-field">
+                  <label for="strmMinMB">最小体积</label>
+                  <div class="strm-input-unit"><input id="strmMinMB" type="number" min="0" value="${Number(d.minSizeMB) || 0}" /><span>MB</span></div>
+                  <div class="hint">0 不限</div>
+                </div>
+                <div class="strm-field">
+                  <label for="strmExts">视频扩展名</label>
+                  <input id="strmExts" value="${esc(d.extensions)}" placeholder="mkv,mp4,ts" autocomplete="off" />
+                  <div class="hint">留空使用内置列表</div>
+                </div>
+                <div class="strm-field">
+                  <label for="strmExcludes">排除词</label>
+                  <input id="strmExcludes" value="${esc(d.excludes)}" placeholder="sample,trailer,预告" autocomplete="off" />
+                  <div class="hint">文件名包含则跳过</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card strm-card strm-danger-zone">
+            <div class="strm-secure-row">
+              <div class="strm-secure-main">
+                <div class="strm-secure-title">签名密钥与安全
+                  <span class="chip ${secretConfigured ? 'ok' : 'warn'}">${secretConfigured ? '已配置密钥' : '尚未配置密钥'}</span>
+                </div>
+                <div class="hint">更换密钥会导致已生成的全部 .strm 播放地址立即失效，需重新生成；第一次生成时会自动创建密钥。</div>
+              </div>
+              <button type="button" class="btn danger-outline" id="strmRotate">${icon('key')}更换密钥</button>
+            </div>
+          </div>
         </div>
 
-        <div class="card">
-          <h3>状态</h3>
-          <div class="stat-list">
-            <div class="stat"><div class="stat-k">已生成</div><div class="stat-v">${fmtCount(st.total || 0)}<span class="stat-s">个</span></div></div>
-            <div class="stat"><div class="stat-k">上次运行</div><div class="stat-v small">${st.lastRunAt ? esc(fmtDateTime(st.lastRunAt)) : '还没生成过'}${st.lastMode === 'full' ? '（全量）' : st.lastMode === 'incremental' ? '（增量）' : ''}</div></div>
-            <div class="stat"><div class="stat-k">下次增量</div><div class="stat-v small">${st.schedule && st.schedule.enabled ? esc(fmtDateTime(st.schedule.nextIncrementalAt)) : '已关闭自动同步'}</div></div>
-            <div class="stat"><div class="stat-k">下次全量</div><div class="stat-v small">${st.schedule && st.schedule.enabled ? esc(fmtDateTime(st.schedule.nextFullAt)) : '—'}</div></div>
+        <div class="strm-savebar" id="strmSaveBar" ${state.strmDirty ? '' : 'hidden'}>
+          <div class="strm-savebar-info"><span class="strm-save-dot"></span>配置已修改，尚未保存</div>
+          <div class="strm-savebar-actions">
+            <button type="button" class="btn ghost" id="strmDiscard">放弃更改</button>
+            <button type="button" class="btn primary" id="strmSave">保存设置</button>
           </div>
-          <div class="field" style="margin-top:12px">
-            <label>进度</label>
-            <div class="progress" id="strmBarWrap"><span id="strmBar" style="width:${st.progress && st.progress.totalFiles ? Math.min(100, Math.round(((st.progress.done || 0) / st.progress.totalFiles) * 100)) : 0}%"></span></div>
-            <div class="hint" id="strmProgress">${esc(strmProgressLine(st))}</div>
-          </div>
-          <div class="hint" id="strmError" style="color:#c0392b">${esc(st.error || '')}</div>
-          ${(st.samples || []).length
-            ? `<div class="field" style="margin-top:12px"><label>最近生成（点开用外部播放器播放）</label>
-                <div class="strm-samples">${st.samples
-                  .map(
-                    (it) =>
-                      `<div class="strm-sample"><span class="mono small">${esc(it.relPath)}</span><a class="btn small ghost" href="${esc(it.url)}" target="_blank" rel="noopener">打开</a></div>`,
-                  )
-                  .join('')}</div></div>`
-            : ''}
-          <div id="strmLast"></div>
         </div>
       </div>`;
+  }
 
-    const save = $('#strmSave');
-    if (save) save.addEventListener('click', saveStrmSettings);
-    const pick = $('#strmPick');
-    if (pick) pick.addEventListener('click', pickStrmDir);
-    const preview = $('#strmPreview');
-    if (preview) preview.addEventListener('click', previewStrm);
-    const scan = $('#strmScan');
-    if (scan) scan.addEventListener('click', () => startStrm(false, 'incremental'));
-    const cancel = $('#strmCancel');
-    if (cancel) cancel.addEventListener('click', cancelStrm);
-    const rebuild = $('#strmRebuild');
-    if (rebuild) rebuild.addEventListener('click', rebuildStrm);
-    const rotate = $('#strmRotate');
-    if (rotate) rotate.addEventListener('click', rotateStrm);
-    // 数字改了就把上面那行文案同步一下，避免两处数字不一致
-    const syncLabels = () => {
-      const inc = $('#strmIncLabel');
-      const full = $('#strmFullLabel');
-      const incInput = $('#strmInterval');
-      const fullInput = $('#strmFullEvery');
-      if (inc && incInput) inc.textContent = incInput.value || '30';
-      if (full && fullInput) full.textContent = fullInput.value || '24';
-    };
-    const incInput = $('#strmInterval');
-    if (incInput) incInput.addEventListener('input', syncLabels);
-    const fullInput = $('#strmFullEvery');
-    if (fullInput) fullInput.addEventListener('input', syncLabels);
+  function updatePlaybackRuntime() {
+    const panel = $('#strmRunPanel');
+    if (!panel) return;
+    panel.innerHTML = strmRunPanelHtml(state.strm || {});
+  }
 
-    renderStrmLast();
+  function markStrmDirty() {
+    state.strmDirty = true;
+    const bar = $('#strmSaveBar');
+    if (bar) bar.hidden = false;
+  }
+
+  function onStrmFormChange() {
+    state.strmDraft = strmDraftFromDom();
+    markStrmDirty();
+    const auto = $('#strmAuto');
+    const fields = $('#strmScheduleFields');
+    if (auto && fields) {
+      const on = auto.checked;
+      fields.classList.toggle('is-disabled', !on);
+      for (const sel of ['#strmInterval', '#strmFullEvery']) {
+        const el = $(sel);
+        if (el) el.disabled = !on;
+      }
+    }
+    const summary = $('#strmFiltersSummary');
+    if (summary) summary.textContent = strmFiltersSummary(state.strmDraft);
+  }
+
+  function discardStrmChanges() {
+    state.strmDirty = false;
+    state.strmDraft = null;
+    renderPlayback();
   }
 
   // ------------------------------------------------------------ 302 播放
 
-  function play302FormValues() {
-    const checked = document.querySelector('input[name="play302Mode"]:checked');
+  function playDraftFromState() {
+    const st = state.strm || {};
+    const s = st.settings || {};
+    const mp = (state.mediaProxy && state.mediaProxy.emby) || {};
     return {
-      baseUrl: ($('#play302Base') || {}).value || '',
-      mode: (checked && checked.value) || 'auto',
-      probeEnabled: ($('#play302Probe') || {}).checked !== false,
-      probeTimeoutMs: Number(($('#play302ProbeTimeout') || {}).value),
-      linkCacheSeconds: Number(($('#play302Cache') || {}).value),
-      allowServerUaFallback: ($('#play302AllowFallback') || {}).checked !== false,
+      baseUrl: String(s.baseUrl || '').replace(/^https?:\/\//, '').replace(/:\d+$/, ''),
+      mode: ['auto', 'redirect', 'proxy'].includes(s.mode) ? s.mode : 'auto',
+      probeEnabled: s.probeEnabled !== false,
+      probeTimeoutMs: Number(s.probeTimeoutMs) || 4000,
+      linkCacheSeconds: Number(s.linkCacheSeconds) || 120,
+      allowServerUaFallback: s.allowServerUaFallback !== false,
+      mpEnabled: Boolean(mp.enabled),
+      mpUpstream: String(mp.upstream || ''),
     };
   }
 
-  function updatePlay302ModeHint() {
+  function playDraftFromDom() {
+    const d = state.playDraft || playDraftFromState();
     const checked = document.querySelector('input[name="play302Mode"]:checked');
-    const mode = (checked && checked.value) || 'auto';
-    const hint = $('#play302ModeHint');
-    const allow = $('#play302AllowFallback');
-    if (allow) allow.disabled = mode === 'redirect';
-    if (hint) {
-      hint.textContent = mode === 'redirect'
-        ? '严格 302：探测失败或播放器 UA 换链失败直接返回 502，不降级代理。适合播放器直接请求 /p/ 的场景；Emby 通常由媒体服务器代请求，没有播放器 UA，建议用「自动回退代理」或下面的 Emby 媒体反代。'
-        : mode === 'auto'
-          ? '自动回退：优先 302；探测失败或播放器 UA 不可用时按下面的兜底设置走代理，兼容性最好。'
-          : '始终代理：所有流量都经过 NAS，兼容性最好，但会占用上行带宽。';
+    const val = (sel) => ($(sel) || {}).value;
+    return {
+      ...d,
+      baseUrl: String(val('#play302Base') || '').trim(),
+      mode: checked ? checked.value : d.mode,
+      probeEnabled: ($('#play302Probe') || {}).checked !== false,
+      probeTimeoutMs: Number(val('#play302ProbeTimeout')),
+      linkCacheSeconds: Number(val('#play302Cache')),
+      allowServerUaFallback: ($('#play302AllowFallback') || {}).checked !== false,
+      mpEnabled: Boolean(($('#mpEnabled') || {}).checked),
+      mpUpstream: String(val('#mpUpstream') || '').trim(),
+    };
+  }
+
+  function playPort() {
+    const s = (state.strm && state.strm.settings) || {};
+    const mp = state.mediaProxy || {};
+    return Number(s.port) || Number(mp.mainPort) || 8099;
+  }
+
+  function playAdvSummary(d) {
+    const on = (v) => (v ? '开' : '关');
+    return `匿名探测${on(d.probeEnabled)} · 服务端兜底${on(d.allowServerUaFallback)} · ${Number(d.probeTimeoutMs) || 4000}ms / ${Number(d.linkCacheSeconds) || 120}s`;
+  }
+
+  function playBasePreviewText(host, port) {
+    const h = String(host || '').trim();
+    if (!h) return '还没设置播放地址';
+    if (!isLanIpInput(h)) return '地址格式不对，只填本机 IP，例如 192.168.1.10';
+    return `STRM 写入格式：http://${h}:${port}/p/<文件id>?sig=...`;
+  }
+
+  function playRunPanelHtml(st) {
+    const s = (st && st.settings) || {};
+    const ps = (st && st.playStats) || {};
+    const mps = (st && st.mediaPlayStats) || {};
+    const redirect = Number(ps.redirect) || 0;
+    const proxy = Number(ps.proxy) || 0;
+    const error = Number(ps.error) || 0;
+    const retry = Number(ps.retry) || 0;
+    const fallback = Number(ps.fallback) || 0;
+    const total = redirect + proxy + error;
+    const rate = total ? `${Math.round((redirect / total) * 1000) / 10}%` : '—';
+    const mediaRedirect = Number(mps.redirect) || 0;
+    const mediaFallback = Number(mps.fallback) || 0;
+    const mode = ['auto', 'redirect', 'proxy'].includes(s.mode) ? s.mode : 'auto';
+    const modeLabel = mode === 'redirect' ? '严格 302' : mode === 'auto' ? '自动回退' : '始终代理';
+    const modeTone = mode === 'redirect' ? 'warn' : mode === 'auto' ? 'ok' : '';
+    const playUrl = String((st && st.playUrl) || '');
+    const last = [
+      Number(ps.lastAt) ? { at: Number(ps.lastAt), mode: ps.lastMode } : null,
+      Number(mps.lastAt) ? { at: Number(mps.lastAt), mode: 'media' } : null,
+    ].filter(Boolean).sort((a, b) => b.at - a.at)[0];
+    const lastModeText = !last ? '' : last.mode === 'media' ? (mps.lastMode === 'redirect' ? '媒体反代 302' : '媒体反代 回退') : last.mode === 'redirect' ? '302 直连' : last.mode === 'proxy' ? '代理播放' : (last.mode || '播放');
+    const lastText = last ? `${lastModeText} · ${fmtDateTime(last.at)}` : '—';
+    const probeTimeoutMs = Number(s.probeTimeoutMs) || 4000;
+    const linkCacheSeconds = Number(s.linkCacheSeconds) || 120;
+    return `
+      <div class="play-run-top">
+        <div class="play-run-head">
+          <div class="play-title-row">
+            <h3>302 播放</h3>
+            <span class="chip ${modeTone}">${modeLabel}</span>
+            <span class="play-url-pill" title="${esc(playUrl || '播放地址未设置')}">
+              <span class="mono">${esc(playUrl || '未设置播放地址')}</span>
+              ${playUrl ? `<button type="button" class="play-copy" data-copy="${esc(playUrl)}" title="复制服务入口" aria-label="复制服务入口">${icon('copy')}</button>` : ''}
+            </span>
+          </div>
+          <div class="play-run-sub">只负责把 <code>/p/&lt;文件id&gt;</code> 换成 115 直链并 302 给播放器；不生成 STRM，也不会在严格 302 失败时偷偷降级代理。</div>
+        </div>
+        <div class="play-run-actions">
+          <a class="btn" href="?view=playback" data-go="playback">${icon('film')}去 STRM 媒体库${icon('arrowRight')}</a>
+          <button type="button" class="btn ghost" id="playChainToggle" aria-expanded="${state.playChainOpen ? 'true' : 'false'}">${icon('info')}查看播放链路</button>
+        </div>
+      </div>
+
+      <div class="play-chain" id="playChainBox" ${state.playChainOpen ? '' : 'hidden'}>
+        <span class="play-step">STRM 文件</span><span class="play-arrow">→</span>
+        <span class="play-step mono">GET /p/&lt;文件id&gt;</span><span class="play-arrow">→</span>
+        <span class="play-step">校验签名</span><span class="play-arrow">→</span>
+        <span class="play-step">播放器 UA 换链</span><span class="play-arrow">→</span>
+        <span class="play-step">匿名探测</span><span class="play-arrow">→</span>
+        <span class="play-step">302 Location</span>
+        <div class="play-chain-note">严格模式任意一步失败都会返回 502，不会自动走代理。</div>
+      </div>
+
+      <div class="strm-kpis play-kpis">
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">直链成功率</div>
+          <div class="strm-kpi-v">${esc(rate)}</div>
+          <div class="strm-kpi-sub">${total ? `最近 ${fmtCount(total)} 次播放` : '暂无记录'}</div>
+        </div>
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">302 直连</div>
+          <div class="strm-kpi-v">${fmtCount(redirect)}<span>次</span></div>
+        </div>
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">媒体反代 302</div>
+          <div class="strm-kpi-v">${fmtCount(mediaRedirect)}<span>次</span></div>
+          <div class="strm-kpi-sub">回退 ${fmtCount(mediaFallback)}</div>
+        </div>
+        <div class="strm-kpi">
+          <div class="strm-kpi-k">代理播放</div>
+          <div class="strm-kpi-v">${fmtCount(proxy)}<span>次</span></div>
+          <div class="strm-kpi-sub">降级 ${fmtCount(fallback)}</div>
+        </div>
+        <div class="strm-kpi" title="403 重换 / 播放失败">
+          <div class="strm-kpi-k">重试 / 失败</div>
+          <div class="strm-kpi-v">${fmtCount(retry)} / ${fmtCount(error)}</div>
+        </div>
+      </div>
+
+      <div class="play-run-foot">
+        <span>最近播放：${esc(lastText)}</span>
+        <span>当前生效：${esc(mode)} · 探测 ${probeTimeoutMs}ms · 缓存 ${linkCacheSeconds}s</span>
+      </div>`;
+  }
+
+  function refreshPlayRunPanel() {
+    const panel = $('#playRunPanel');
+    if (panel) panel.innerHTML = playRunPanelHtml(state.strm || {});
+  }
+
+  function updatePlayDerived() {
+    const d = state.playDraft || playDraftFromState();
+    const port = playPort();
+    const host = String(d.baseUrl || '').trim();
+    const preview = $('#play302BasePreview');
+    if (preview) preview.textContent = playBasePreviewText(host, port);
+    const mpInput = $('#mpPlayerUrl');
+    if (mpInput) {
+      const valid = isLanIpInput(host);
+      mpInput.value = valid ? `http://${host}:${port}` : (host ? `http://${host}:${port}` : `http://<本机IP>:${port}`);
+      const btn = mpInput.parentElement && mpInput.parentElement.querySelector('[data-copy]');
+      if (btn) {
+        if (valid) {
+          btn.setAttribute('data-copy', `http://${host}:${port}`);
+          btn.disabled = false;
+        } else {
+          btn.removeAttribute('data-copy');
+          btn.disabled = true;
+        }
+      }
     }
   }
 
-  function play302StatsHtml(st) {
-    const ps = st.playStats || {};
-    const mps = st.mediaPlayStats || {};
-    // fallback 是 proxy 的子集（自动模式降级），不能再算一次，否则成功率被拉低。
-    const total = (Number(ps.redirect) || 0) + (Number(ps.proxy) || 0) + (Number(ps.error) || 0);
-    const rate = total ? Math.round(((Number(ps.redirect) || 0) / total) * 1000) / 10 : 0;
-    const mediaRedirect = Number(mps.redirect) || 0;
-    const mediaFallback = Number(mps.fallback) || 0;
-    const mediaError = Number(mps.error) || 0;
-    const last = [
-      Number(ps.lastAt) ? { at: Number(ps.lastAt), mode: ps.lastMode, error: ps.lastError || '' } : null,
-      Number(mps.lastAt) ? { at: Number(mps.lastAt), mode: 'media', error: mps.lastError || '' } : null,
-    ].filter(Boolean).sort((a, b) => b.at - a.at)[0];
-    const lastAt = last ? new Date(last.at).toLocaleString('zh-CN', { hour12: false }) : '';
-    const lastMode = !last ? '—'
-      : last.mode === 'media' ? (mps.lastMode === 'redirect' ? '媒体反代 302' : '媒体反代 回退')
-        : last.mode === 'redirect' ? '302' : last.mode === 'proxy' ? '代理' : (last.mode || '—');
-    const lastError = last && last.error
-      ? (last.mode === 'media' ? `媒体反代：${last.error}` : last.error)
-      : '';
-    return `
-      <div class="stat">
-        <div class="stat-k">直连 /p/ 成功率</div>
-        <div class="stat-v">${total ? rate + '%' : '—'}<span class="stat-s">${total ? '最近 ' + total + ' 次播放' : '还没有播放记录'}</span></div>
-      </div>
-      <div class="stat"><div class="stat-k">302 直连</div><div class="stat-v">${fmtCount(ps.redirect || 0)}<span class="stat-s">次</span></div></div>
-      <div class="stat"><div class="stat-k">媒体反代 302</div><div class="stat-v">${fmtCount(mediaRedirect)}<span class="stat-s">次 · 回退 ${fmtCount(mediaFallback)} 次${mediaError ? ' · 失败 ' + fmtCount(mediaError) + ' 次' : ''}</span></div>
-        <div class="stat-s">Emby ${fmtCount(((mps.targets || {}).emby || {}).redirect || 0)} 次</div></div>
-      <div class="stat"><div class="stat-k">代理</div><div class="stat-v">${fmtCount(ps.proxy || 0)}<span class="stat-s">次 · 自动降级 ${fmtCount(ps.fallback || 0)} 次</span></div></div>
-      <div class="stat"><div class="stat-k">重试 / 失败</div><div class="stat-v">${fmtCount(ps.retry || 0)} / ${fmtCount(ps.error || 0)}<span class="stat-s">直链 403 重换 / 播放失败</span></div></div>
-      <div class="stat"><div class="stat-k">最近一次</div><div class="stat-v small">${esc(lastMode)}${lastAt ? ' · ' + esc(lastAt) : ''}</div></div>
-      ${lastError ? `<div class="stat"><div class="stat-k">最近错误</div><div class="stat-v small" style="color:#c0392b">${esc(lastError)}</div></div>` : ''}`;
+  function syncPlayModeUi() {
+    const d = state.playDraft || playDraftFromState();
+    for (const card of $$('.play-mode')) {
+      const radio = card.querySelector('input[name="play302Mode"]');
+      card.classList.toggle('active', Boolean(radio && radio.checked));
+    }
+    const enabled = d.mode === 'auto';
+    const fb = $('#play302AllowFallback');
+    const row = $('#playFallbackRow');
+    const hint = $('#playFallbackHint');
+    if (fb) fb.disabled = !enabled;
+    if (row) row.classList.toggle('is-disabled', !enabled);
+    if (hint) {
+      hint.textContent = enabled
+        ? '关闭后更严格：播放器 UA 换链失败直接报错，避免「看起来成功、播放器却 403」的假 302'
+        : '仅「自动回退代理」模式可切换';
+    }
+  }
+
+  function onPlayFormChange() {
+    state.playDraft = playDraftFromDom();
+    state.playDirty = true;
+    const bar = $('#playSaveBar');
+    if (bar) bar.hidden = false;
+    syncPlayModeUi();
+    const mpEnabled = $('#mpEnabled');
+    const mpBody = $('#mpBody');
+    if (mpEnabled && mpBody) mpBody.hidden = !mpEnabled.checked;
+    updatePlayDerived();
+    const sum = $('#playAdvSummary');
+    if (sum) sum.textContent = playAdvSummary(state.playDraft);
+  }
+
+  function discardPlay302Changes() {
+    state.playDirty = false;
+    state.playDraft = null;
+    renderPlay302();
+  }
+
+  async function copyToClipboard(text) {
+    const value = String(text || '');
+    if (!value) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+        toast('已复制', 'ok');
+        return;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast('已复制', 'ok');
+    } catch {
+      toast(`复制失败，请手动复制：${value}`, 'error');
+    }
   }
 
   async function refreshPlay302Stats() {
-    if (state.view !== 'play302' || !$('#play302Stats')) {
+    if (state.view !== 'play302' || !$('#playRunPanel')) {
       if (state.play302Timer) {
         clearInterval(state.play302Timer);
         state.play302Timer = null;
@@ -6695,8 +8103,7 @@ function fmtSize(bytes) {
       const fresh = await api('/api/strm');
       if (state.view !== 'play302') return;
       state.strm = fresh;
-      const box = $('#play302Stats');
-      if (box) box.innerHTML = play302StatsHtml(fresh);
+      refreshPlayRunPanel();
     } catch {
       // 统计刷新失败不影响页面，下一轮再试。
     }
@@ -6716,191 +8123,150 @@ function fmtSize(bytes) {
   function renderPlay302() {
     const st = state.strm || {};
     const s = st.settings || {};
-    const mode = s.mode || 'auto';
-    const ps = st.playStats || {};
-    const playUrl = st.playUrl || '';
     const mp = state.mediaProxy || {};
-    // 端口只有一个来源：fnOS 安装时选择的端口；页面不再提供修改入口。
-    const mpMainPort = Number(s.port) || Number(mp.mainPort) || 8099;
-    const mpStats = ((st.mediaPlayStats || {}).targets) || {};
-    const mpRows = [
-      { key: 'emby', label: 'Emby / Jellyfin' },
-    ].map((row) => ({ ...row, target: mp[row.key] || {}, stats: mpStats[row.key] || {}, error: ((mp.status || {}).errors || {})[row.key] || '' }));
-    const mpEnabledCount = mpRows.filter((row) => row.target.enabled).length;
+    if (!state.playDirty || !state.playDraft) state.playDraft = playDraftFromState();
+    const d = state.playDraft;
+    const port = Number(s.port) || Number(mp.mainPort) || 8099;
+    const mpError = ((mp.status || {}).errors || {}).emby || '';
+    const host = String(d.baseUrl || '').trim();
+    const mpPlayerUrl = isLanIpInput(host) ? `http://${host}:${port}` : '';
+    const modes = [
+      { key: 'redirect', label: '严格 302', desc: '失败直接返回 502，绝不降级代理。', badge: '' },
+      { key: 'auto', label: '自动回退代理', desc: '优先 302；探测失败或 UA 不可用时自动走 NAS 中转，兼容性最好。', badge: '推荐' },
+      { key: 'proxy', label: '始终代理', desc: '不走 302，全部流量经 NAS 中转，最稳但占用 NAS 带宽。', badge: '' },
+    ];
     $('#content').innerHTML = `
-      <div class="strm-grid">
-        <div class="card">
-          <div class="row" style="justify-content:space-between;align-items:flex-start">
-            <div>
-              <h3 style="margin-bottom:4px">302 播放</h3>
-              <div class="muted small">只负责把 <code>/p/&lt;文件id&gt;</code> 换成 115 直链并 302 给播放器；不生成 STRM，也不会在严格 302 失败时偷偷降级代理。</div>
+      <div class="play-page">
+        <section class="card play-run" id="playRunPanel">${playRunPanelHtml(st)}</section>
+
+        <div class="strm-config">
+          <div class="card strm-card">
+            <div class="strm-card-head">
+              <div>
+                <h3>播放地址与失败策略</h3>
+                <div class="strm-card-sub">地址与模式决定播放时如何换取 115 直链</div>
+              </div>
             </div>
-            <span class="tag ${mode === 'redirect' ? 'warn' : mode === 'auto' ? 'ok' : 'plain'}">${mode === 'redirect' ? '严格 302' : mode === 'auto' ? '自动回退' : '始终代理'}</span>
-          </div>
 
-          <div class="field" style="margin-top:16px">
-            <label>播放地址（只填本机 IP）</label>
-            <input id="play302Base" value="${esc(s.baseUrl ? s.baseUrl.replace(/^https?:\/\//, '').replace(/:\d+$/, '') : '')}" placeholder="例如 192.168.1.10" />
-            <div class="hint">只填本机 IP，端口固定使用安装时选择的 <code>${mpMainPort}</code>，应用内不能修改。STRM 地址会显式写成 <code>http://IP:${mpMainPort}/p/…</code>。</div>
-            <div class="hint mono" id="play302BasePreview">${esc(playUrl ? playUrl + '/<文件id>?sig=…' : '还没设置播放地址')}</div>
-          </div>
-
-          <div class="field">
-            <label>失败策略</label>
-            <div class="strm-modes">
-              <label class="strm-mode ${mode === 'redirect' ? 'active' : ''}">
-                <input type="radio" name="play302Mode" value="redirect" ${mode === 'redirect' ? 'checked' : ''} />
-                <b>严格 302</b>
-                <span>失败返回 502，播放器看到错误；不降级。</span>
-              </label>
-              <label class="strm-mode ${mode === 'auto' ? 'active' : ''}">
-                <input type="radio" name="play302Mode" value="auto" ${mode === 'auto' ? 'checked' : ''} />
-                <b>自动回退代理</b>
-                <span>302 不可用时 NAS 中转播放，会产生降级。</span>
-              </label>
-              <label class="strm-mode ${mode === 'proxy' ? 'active' : ''}">
-                <input type="radio" name="play302Mode" value="proxy" ${mode === 'proxy' ? 'checked' : ''} />
-                <b>始终代理</b>
-                <span>不 302，所有流量走 NAS，最稳但占带宽。</span>
-              </label>
+            <div class="strm-field">
+              <label for="play302Base">播放地址（本机 IP）</label>
+              <div class="play-url-input">
+                <span class="play-affix">http://</span>
+                <input id="play302Base" class="mono" value="${esc(d.baseUrl)}" placeholder="例如 192.168.1.10" inputmode="decimal" autocomplete="off" />
+                <span class="play-affix locked" title="端口来自 fnOS 安装配置，应用内只读">:${port}</span>
+              </div>
+              <div class="hint mono" id="play302BasePreview">${esc(playBasePreviewText(host, port))}</div>
             </div>
-            <div class="hint" id="play302ModeHint"></div>
-          </div>
 
-          <div class="field">
-            <label>
-              <input type="checkbox" id="play302Probe" ${s.probeEnabled === false ? '' : 'checked'} style="width:auto;margin-right:6px" />
-              匿名探测 CDN 直链（推荐）
-            </label>
-            <div class="hint">换链后先用播放器 UA 匿名请求一次，确认 CDN 不要 Cookie 再 302；关闭后直接 302，403 风险由客户端承担。</div>
-          </div>
-
-          <div class="row" style="gap:12px;flex-wrap:wrap">
-            <div class="field" style="flex:1;min-width:160px">
-              <label>探测超时（毫秒）</label>
-              <input id="play302ProbeTimeout" type="number" min="1000" max="15000" step="500" value="${Number(s.probeTimeoutMs) || 4000}" />
-            </div>
-            <div class="field" style="flex:1;min-width:160px">
-              <label>换链缓存（秒）</label>
-              <input id="play302Cache" type="number" min="10" max="600" value="${Number(s.linkCacheSeconds) || 120}" />
+            <div class="strm-field">
+              <label>失败策略</label>
+              <div class="play-modes" role="radiogroup" aria-label="失败策略">
+                ${modes.map((m) => `
+                  <label class="play-mode${d.mode === m.key ? ' active' : ''}">
+                    <input type="radio" name="play302Mode" value="${m.key}" ${d.mode === m.key ? 'checked' : ''} />
+                    <span class="play-mode-dot" aria-hidden="true"></span>
+                    <span class="play-mode-head"><b>${m.label}</b>${m.badge ? `<span class="play-rec">${m.badge}</span>` : ''}</span>
+                    <span class="play-mode-desc">${m.desc}</span>
+                  </label>`).join('')}
+              </div>
             </div>
           </div>
 
-          <div class="field">
-            <label>
-              <input type="checkbox" id="play302AllowFallback" ${s.allowServerUaFallback === false ? '' : 'checked'} style="width:auto;margin-right:6px" />
-              播放器 UA 不可用时，允许服务端 UA 兜底（仅自动模式）
-            </label>
-            <div class="hint">关闭后更严格：播放器 UA 换链失败直接报错，避免“看起来成功、播放器却 403”的假 302。</div>
-          </div>
-
-          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
-            <button class="btn primary" id="play302Save">保存设置</button>
-            <a class="btn" href="?view=playback" data-go="playback">去 STRM 媒体库</a>
-          </div>
-          <div class="hint" style="margin-top:8px">播放策略修改即时生效，不需要重建 STRM；只有播放地址变化才会自动重写文件。</div>
-        </div>
-
-        <div class="card">
-          <h3>状态</h3>
-          <div class="stat-list" id="play302Stats">${play302StatsHtml(st)}</div>
-          <div class="stat"><div class="stat-k">服务信息</div>
-            <div class="stat-v small mono">${esc(playUrl || '播放地址未设置')}</div>
-            <div class="stat-s">模式 ${esc(mode)} · 探测 ${Number(s.probeTimeoutMs) || 4000}ms · 缓存 ${Number(s.linkCacheSeconds) || 120}s</div>
-          </div>
-          <div class="field" style="margin-top:12px">
-            <label>播放链路</label>
-            <div class="muted small" style="line-height:1.8">
-              STRM 文件 → <code>GET /p/&lt;文件id&gt;</code> → 校验签名 → 用播放器 UA 换链 → 匿名探测 → 302 Location<br />
-              严格模式在任意一步失败都会返回 502，不会自动走代理。
+          <div class="card strm-card strm-collapsible${state.playAdvOpen ? ' open' : ''}" id="playAdvCard">
+            <div class="strm-card-head strm-collapse-head" id="playAdvToggle" role="button" tabindex="0" aria-expanded="${state.playAdvOpen ? 'true' : 'false'}">
+              <div>
+                <h3>探测与换链高级参数</h3>
+                <div class="strm-card-sub">决定 302 前的匿名探测与链接缓存行为</div>
+              </div>
+              <div class="strm-collapse-right">
+                <span class="strm-summary" id="playAdvSummary">${esc(playAdvSummary(d))}</span>
+                <span class="strm-chevron">${icon('chevronDown')}</span>
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top:14px">
-        <div class="row" style="justify-content:space-between;align-items:flex-start">
-          <div>
-            <h3 style="margin-bottom:4px">媒体服务器 302 反代（Emby / Jellyfin）</h3>
-            <div class="muted small">把 Emby / Jellyfin 播放器的服务器地址指向本机 <code>http://NAS_IP:${mpMainPort}</code>，由本应用转发给上游，
-              并在“播放器 → 媒体服务器”这一层用播放器 UA 换链。端口固定使用 fnOS 安装时选择的端口，应用内不能修改。</div>
-          </div>
-          <span class="tag ${mpEnabledCount ? 'ok' : 'plain'}">${mpEnabledCount ? '已启用' : '未启用'}</span>
-        </div>
-        ${mp.available === false ? '<div class="banner warn" style="margin-top:12px">端口模式已关闭；媒体反代和播放都不可用。</div>' : ''}
-        <div class="mp-targets single">
-          ${mpRows
-            .map(
-              (row) => `<div class="mp-target ${row.target.enabled ? 'on' : ''}">
-                <div class="row" style="justify-content:space-between;align-items:center">
-                  <label class="mp-check">
-                    <input type="checkbox" id="mp-${row.key}-enabled" ${row.target.enabled ? 'checked' : ''} />
-                    ${esc(row.label)}
+            <div class="strm-collapse-body" id="playAdvBody" ${state.playAdvOpen ? '' : 'hidden'}>
+              <div class="play-switch-list">
+                <div class="play-switch-row">
+                  <div class="play-switch-main">
+                    <div class="play-switch-title">匿名探测 CDN 直链（推荐）</div>
+                    <div class="hint">换链后用播放器 UA 匿名请求一次，确认无需 Cookie 再 302（关闭后 403 风险由客户端承担）</div>
+                  </div>
+                  <label class="switch" title="匿名探测 CDN 直链">
+                    <input type="checkbox" id="play302Probe" ${d.probeEnabled ? 'checked' : ''} aria-label="匿名探测 CDN 直链" />
+                    <span class="switch-track"></span>
                   </label>
-                  <span class="tag ${row.target.enabled ? 'ok' : 'plain'}">${row.target.enabled ? '已启用' : '未启用'}</span>
                 </div>
-                <div class="field" style="margin-top:10px">
-                  <label>上游地址</label>
-                  <input id="mp-${row.key}-upstream" value="${esc(row.target.upstream || '')}" placeholder="http://127.0.0.1:8096" />
+                <div class="play-switch-row${d.mode === 'auto' ? '' : ' is-disabled'}" id="playFallbackRow">
+                  <div class="play-switch-main">
+                    <div class="play-switch-title">播放器 UA 不可用时允许服务端 UA 兜底</div>
+                    <div class="hint" id="playFallbackHint">${d.mode === 'auto' ? '关闭后更严格：播放器 UA 换链失败直接报错，避免「看起来成功、播放器却 403」的假 302' : '仅「自动回退代理」模式可切换'}</div>
+                  </div>
+                  <label class="switch" title="允许服务端 UA 兜底">
+                    <input type="checkbox" id="play302AllowFallback" ${d.allowServerUaFallback ? 'checked' : ''} ${d.mode === 'auto' ? '' : 'disabled'} aria-label="允许服务端 UA 兜底" />
+                    <span class="switch-track"></span>
+                  </label>
                 </div>
-                <div class="hint">播放器地址：<code>http://NAS_IP:${mpMainPort}</code>（端口来自安装设置，应用内只读）</div>
-                <div class="hint">2.3.0 起不再监听 8098 等独立端口；以前 Emby 填过独立端口地址的，请改成上面的安装端口。</div>
-                <div class="hint">${row.target.enabled ? `302 ${fmtCount(row.stats.redirect || 0)} 次 · 回退 ${fmtCount(row.stats.fallback || 0)} 次` : '启用后播放器走这个端口，才能拿到播放器 UA。'}</div>
-                ${row.error ? `<div class="hint" style="color:#c0392b">${esc(row.error)}</div>` : ''}
-              </div>`,
-            )
-            .join('')}
+              </div>
+              <div class="strm-grid2" style="margin-top:12px">
+                <div class="strm-field">
+                  <label for="play302ProbeTimeout">探测超时</label>
+                  <div class="strm-input-unit">
+                    <input id="play302ProbeTimeout" type="number" min="1000" max="15000" step="500" value="${Number(d.probeTimeoutMs) || 4000}" />
+                    <span>ms</span>
+                  </div>
+                </div>
+                <div class="strm-field">
+                  <label for="play302Cache">换链缓存</label>
+                  <div class="strm-input-unit">
+                    <input id="play302Cache" type="number" min="10" max="600" value="${Number(d.linkCacheSeconds) || 120}" />
+                    <span>秒</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card strm-card">
+            <div class="strm-card-head">
+              <div>
+                <h3>媒体服务器 302 反代（Emby / Jellyfin）</h3>
+                <div class="strm-card-sub">在播放器与媒体服务器之间拦截并 302 换链</div>
+              </div>
+              <label class="switch" title="开启 / 关闭媒体服务器 302 反代">
+                <input type="checkbox" id="mpEnabled" ${d.mpEnabled ? 'checked' : ''} aria-label="媒体服务器 302 反代" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            ${mp.available === false ? '<div class="banner warn">端口模式已关闭；媒体反代和播放都不可用。</div>' : ''}
+            <div class="mp-body" id="mpBody" ${d.mpEnabled ? '' : 'hidden'}>
+              <div class="strm-grid2">
+                <div class="strm-field">
+                  <label for="mpUpstream">上游地址</label>
+                  <input id="mpUpstream" class="mono" value="${esc(d.mpUpstream)}" placeholder="http://10.0.0.135:8096" autocomplete="off" />
+                  <div class="hint">填原来的 Emby / Jellyfin 地址</div>
+                </div>
+                <div class="strm-field">
+                  <label for="mpPlayerUrl">播放器填写地址</label>
+                  <div class="play-readonly">
+                    <input id="mpPlayerUrl" class="mono" readonly tabindex="-1" value="${esc(mpPlayerUrl || `http://<本机IP>:${port}`)}" />
+                    <button type="button" class="btn icon-only" data-copy="${esc(mpPlayerUrl)}" ${mpPlayerUrl ? '' : 'disabled'} title="复制播放器地址" aria-label="复制播放器地址">${icon('copy')}</button>
+                  </div>
+                  <div class="hint">把客户端服务器地址改成这个</div>
+                </div>
+              </div>
+              ${mpError ? `<div class="banner danger">${esc(mpError)}</div>` : ''}
+              <div class="play-tip">${icon('info')}<span>请将 Emby / Jellyfin 客户端服务器地址改为右侧 <code>${port}</code> 地址（飞牛影音直连 <code>/p/</code> 无需开启）；2.3.0 起已弃用 8098 独立端口。</span></div>
+            </div>
+          </div>
         </div>
-        <div class="banner" style="background:#eef4ff;border:1px solid #dbe7ff;margin:10px 0">
-          上游填原来的 Emby / Jellyfin 地址；播放器服务器地址改成 <code>http://NAS_IP:${mpMainPort}</code>。
-          端口与 STRM 使用同一个安装端口，应用内不提供修改。飞牛影音客户端直接请求 <code>/p/</code> 播放，不需要这一层。
-        </div>
-        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-          <button class="btn primary" id="mpSave">保存媒体反代设置</button>
-          <span class="muted small">${mpEnabledCount ? 'Emby 媒体反代已开启' : '勾选 Emby 并填写上游后保存'}</span>
+
+        <div class="strm-savebar" id="playSaveBar" ${state.playDirty ? '' : 'hidden'}>
+          <div class="strm-savebar-info"><span class="strm-save-dot"></span><span>有未保存的更改（策略修改即时生效，仅 IP 变更时自动重写 STRM）</span></div>
+          <div class="strm-savebar-actions">
+            <button type="button" class="btn ghost" id="playDiscard">放弃更改</button>
+            <button type="button" class="btn primary" id="playSaveAll">保存全部设置</button>
+          </div>
         </div>
       </div>`;
-
-    const save = $('#play302Save');
-    if (save) save.addEventListener('click', savePlay302Settings);
-    const mpSave = $('#mpSave');
-    if (mpSave) mpSave.addEventListener('click', saveMediaProxySettings);
-    document.querySelectorAll('.mp-target input[type="checkbox"]').forEach((input) => {
-      input.addEventListener('change', () => {
-        const card = input.closest('.mp-target');
-        if (card) card.classList.toggle('on', input.checked);
-      });
-    });
-    document.querySelectorAll('input[name="play302Mode"]').forEach((input) => {
-      input.addEventListener('change', () => {
-        document.querySelectorAll('.strm-mode').forEach((card) => {
-          const radio = card.querySelector('input[name="play302Mode"]');
-          card.classList.toggle('active', Boolean(radio && radio.checked));
-        });
-        updatePlay302ModeHint();
-      });
-    });
-    const baseInput = $('#play302Base');
-    if (baseInput) {
-      baseInput.addEventListener('input', () => {
-        const box = $('#play302BasePreview');
-        if (!box) return;
-        let raw = String(baseInput.value || '').trim();
-        if (!raw) {
-          box.textContent = '还没设置播放地址';
-          return;
-        }
-        if (!/^https?:\/\//i.test(raw)) raw = `http://${raw}`;
-        try {
-          const url = new URL(raw);
-          const host = url.hostname.replace(/\.$/, '');
-          box.textContent = `http://${host}:${mpMainPort}/<文件id>?sig=…`;
-        } catch {
-          box.textContent = '地址格式不对，只填本机 IP，例如 192.168.1.10';
-        }
-      });
-    }
-    updatePlay302ModeHint();
     syncPlay302StatsTimer();
   }
 
@@ -6913,103 +8279,81 @@ function fmtSize(bytes) {
     return parts.every((part) => part !== '' && /^\d{1,3}$/.test(part) && Number(part) <= 255);
   }
 
-  async function savePlay302Settings() {
-    const values = play302FormValues();
-    if (values.baseUrl.trim() && !isLanIpInput(values.baseUrl)) {
+  async function savePlay302All() {
+    const d = state.playDraft || playDraftFromDom();
+    const baseUrl = String(d.baseUrl || '').trim();
+    if (baseUrl && !isLanIpInput(baseUrl)) {
       return toast('播放地址只填本机 IP（例如 192.168.1.10），不要带端口、http:// 或路径', 'error');
     }
-    if (values.probeTimeoutMs < 1000 || values.probeTimeoutMs > 15000) return toast('探测超时要在 1000–15000 毫秒之间', 'error');
-    if (values.linkCacheSeconds < 10 || values.linkCacheSeconds > 600) return toast('换链缓存要在 10–600 秒之间', 'error');
+    const probeTimeoutMs = Number(d.probeTimeoutMs);
+    const linkCacheSeconds = Number(d.linkCacheSeconds);
+    if (!(probeTimeoutMs >= 1000 && probeTimeoutMs <= 15000)) return toast('探测超时要在 1000–15000 毫秒之间', 'error');
+    if (!(linkCacheSeconds >= 10 && linkCacheSeconds <= 600)) return toast('换链缓存要在 10–600 秒之间', 'error');
+    const upstream = String(d.mpUpstream || '').trim();
+    if (d.mpEnabled) {
+      if (!upstream) return toast('开启媒体服务器反代前先填上游地址', 'error');
+      if (!/^https?:\/\//i.test(upstream)) return toast('上游地址要填 http:// 或 https:// 开头的完整地址', 'error');
+    }
     try {
-      const saved = await api('/api/strm/settings', { method: 'POST', body: values });
-      toast(saved && saved.regenerating ? '已保存，正在按新地址重写 STRM' : '已保存，播放策略立即生效');
+      const savedStrm = await api('/api/strm/settings', {
+        method: 'POST',
+        body: {
+          baseUrl,
+          mode: d.mode,
+          probeEnabled: d.probeEnabled !== false,
+          probeTimeoutMs,
+          linkCacheSeconds,
+          allowServerUaFallback: d.allowServerUaFallback !== false,
+        },
+      });
+      const savedMp = await api('/api/media-proxy/settings', {
+        method: 'POST',
+        body: { emby: { enabled: Boolean(d.mpEnabled), upstream } },
+      });
+      state.mediaProxy = savedMp;
+      const errors = Object.values((savedMp.status || {}).errors || {}).filter(Boolean);
+      if (errors.length) toast(`设置已保存，但端口监听失败：${errors[0]}`, 'error');
+      else toast(savedStrm && savedStrm.regenerating ? '已保存，正在按新地址重写 STRM' : '设置已保存', 'ok');
+      state.playDirty = false;
+      state.playDraft = null;
       await loadStrm();
-      if (saved && saved.regenerating) syncStrmTimer();
+      if (savedStrm && savedStrm.regenerating) syncStrmTimer();
     } catch (err) {
       toast(`保存失败：${err.message}`, 'error');
     }
   }
 
-  function mediaProxyFormValues() {
-    return {
-      emby: {
-        enabled: Boolean(($('#mp-emby-enabled') || {}).checked),
-        upstream: ((($('#mp-emby-upstream') || {}).value) || '').trim(),
-      },
-    };
+  function strmScopeItems() {
+    const fromDraft = state.strmDraft && Array.isArray(state.strmDraft.cidItems) ? state.strmDraft.cidItems : null;
+    if (fromDraft) return fromDraft.map((it) => ({ id: String(it.id), name: String(it.name || it.id), path: String(it.path || it.name || it.id) }));
+    return strmDraftFromSettings((state.strm && state.strm.settings) || {}).cidItems;
   }
 
-  async function saveMediaProxySettings() {
-    const values = mediaProxyFormValues();
-    const emby = values.emby;
-    if (emby.enabled) {
-      if (!emby.upstream) return toast('启用 Emby 反代前先填上游媒体服务器地址', 'error');
-      if (!/^https?:\/\//i.test(emby.upstream)) return toast('Emby 的上游地址要填 http:// 或 https:// 开头的完整地址', 'error');
-    }
-    try {
-      const saved = await api('/api/media-proxy/settings', { method: 'POST', body: values });
-      state.mediaProxy = saved;
-      const errors = Object.values((saved.status || {}).errors || {}).filter(Boolean);
-      toast(
-        errors.length
-          ? `设置已保存，但端口监听失败：${errors[0]}`
-          : emby.enabled
-            ? 'Emby 媒体反代已开启，保存后按播放器地址访问'
-            : 'Emby 媒体反代已关闭',
-        errors.length ? 'error' : 'ok',
-      );
-      await loadStrm();
-    } catch (err) {
-      toast(`保存失败：${err.message}`, 'error');
-    }
+  function setStrmScope(items) {
+    state.strmDraft = strmDraftFromDom();
+    const list = (Array.isArray(items) ? items : []).map((it) => ({
+      id: String(it.id),
+      name: String(it.name || it.id),
+      path: String(it.path || it.name || it.id),
+    }));
+    state.strmDraft.cidItems = list;
+    state.strmDraft.cids = list.map((it) => it.id);
+    markStrmDirty();
+    renderPlayback();
   }
 
-  function renderStrmLast() {
-    const box = $('#strmLast');
-    if (!box) return;
-    const dry = state.strm && state.strm.lastDryRun;
-    if (!dry) {
-      box.innerHTML = '<div class="empty">点「预览变更」先看看会创建/删除哪些文件，再生成。</div>';
-      return;
-    }
-    const stats = dry.stats || {};
-    const sample = (dry.sample || []).slice(0, 8);
-    box.innerHTML = `
-      <div class="muted small" style="margin-top:10px">上次预览（${esc(fmtDateTime(dry.at))}）：新建 ${stats.create || 0} · 更新 ${stats.update || 0} · 删除 ${stats.remove || 0} · 未变 ${stats.unchanged || 0}</div>
-      <ul class="strm-sample">${sample.map((item) => `<li>${esc(item.relPath)}</li>`).join('')}</ul>`;
+  async function pickStrmScope() {
+    const picked = await pickStrmScopeFolders(strmScopeItems());
+    if (!picked) return;
+    setStrmScope(picked);
   }
 
-  function strmFormValues() {
-    return {
-      dir: ($('#strmDir') || {}).value || '',
-      concurrency: Number(($('#strmConc') || {}).value),
-      minSizeMB: Number(($('#strmMinMB') || {}).value),
-      extensions: (($('#strmExts') || {}).value || '').trim(),
-      excludes: (($('#strmExcludes') || {}).value || '').trim(),
-      enabled: ($('#strmAuto') || {}).checked !== false,
-      intervalMinutes: Number(($('#strmInterval') || {}).value) || 30,
-      fullIntervalHours: Number(($('#strmFullEvery') || {}).value) || 24,
-    };
+  function clearStrmScope() {
+    setStrmScope([]);
   }
 
-  async function saveStrmSettings() {
-    const values = strmFormValues();
-    if (values.concurrency < 1 || values.concurrency > 8) return toast('同时换链要在 1–8 之间', 'error');
-    if (values.minSizeMB < 0) return toast('最小体积不能是负数', 'error');
-    if (values.intervalMinutes < 5 || values.intervalMinutes > 1440) return toast('增量间隔要在 5–1440 分钟之间', 'error');
-    if (values.fullIntervalHours < 1 || values.fullIntervalHours > 168) return toast('全量间隔要在 1–168 小时之间', 'error');
-    if (values.dir && !values.dir.startsWith('/')) return toast('输出目录要填绝对路径（以 / 开头）', 'error');
-    try {
-      const saved = await api('/api/strm/settings', { method: 'POST', body: values });
-      toast(saved && saved.regenerating ? '已保存，正在按新地址重写 STRM' : '已保存');
-      await loadStrm();
-      if (saved && saved.regenerating) {
-        // 重写是后台任务：把状态卡刷成“正在生成”，并开始轮询进度。
-        syncStrmTimer();
-      }
-    } catch (err) {
-      toast(`保存失败：${err.message}`, 'error');
-    }
+  function removeStrmScope(id) {
+    setStrmScope(strmScopeItems().filter((item) => String(item.id) !== String(id)));
   }
 
   async function pickStrmDir() {
@@ -7020,33 +8364,176 @@ function fmtSize(bytes) {
       title: '选择 STRM 输出目录',
     });
     if (!picked) return;
-    const input = $('#strmDir');
-    if (input) input.value = picked;
-    await saveStrmSettings();
+    state.strmDraft = strmDraftFromDom();
+    state.strmDraft.dir = picked;
+    markStrmDirty();
+    renderPlayback();
+  }
+
+  async function saveStrmSettings() {
+    const d = state.strmDraft || strmDraftFromDom();
+    const values = {
+      dir: String(d.dir || '').trim(),
+      concurrency: Number(d.concurrency),
+      minSizeMB: Number(d.minSizeMB),
+      extensions: String(d.extensions || '').trim(),
+      excludes: String(d.excludes || '').trim(),
+      enabled: d.enabled !== false,
+      intervalMinutes: Number(d.intervalMinutes),
+      fullIntervalHours: Number(d.fullIntervalHours),
+      cids: Array.isArray(d.cids) ? d.cids.slice() : [],
+    };
+    if (!(values.concurrency >= 1 && values.concurrency <= 8)) return toast('同时换链要在 1–8 之间', 'error');
+    if (!(values.minSizeMB >= 0)) return toast('最小体积不能是负数', 'error');
+    if (!(values.intervalMinutes >= 5 && values.intervalMinutes <= 1440)) return toast('增量间隔要在 5–1440 分钟之间', 'error');
+    if (!(values.fullIntervalHours >= 1 && values.fullIntervalHours <= 168)) return toast('全量间隔要在 1–168 小时之间', 'error');
+    if (values.dir && !values.dir.startsWith('/')) return toast('输出目录要填绝对路径（以 / 开头）', 'error');
+    try {
+      const saved = await api('/api/strm/settings', { method: 'POST', body: values });
+      toast(saved && saved.regenerating ? '已保存，正在按新地址重写 STRM' : '已保存');
+      state.strmDirty = false;
+      state.strmDraft = null;
+      await loadStrm();
+      if (saved && saved.regenerating) {
+        // 重写是后台任务：把状态卡刷成“正在生成”，并开始轮询进度。
+        syncStrmTimer();
+      }
+    } catch (err) {
+      toast(`保存失败：${err.message}`, 'error');
+    }
+  }
+
+  function pickStrmScopeFolders(initial = []) {
+    return new Promise((resolve) => {
+      const box = openModal(`
+        <header><h2>选择要同步的 115 目录</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
+        <div class="body">
+          <div class="small muted" id="spPath" style="margin-bottom:8px">全部文件</div>
+          <div class="dirlist" id="spList"><div class="empty">加载中…</div></div>
+          <div class="small muted" style="margin:10px 0 6px">已选目录</div>
+          <div id="spChosen"></div>
+          <div class="hint" style="margin-top:8px">进入目录后点「添加当前目录」，可多选；不选任何目录即同步整个网盘。</div>
+        </div>
+        <footer>
+          <button class="btn" id="spUp">返回上一级</button>
+          <button class="btn" data-close>取消</button>
+          <button class="btn" id="spAdd">添加当前目录</button>
+          <button class="btn primary" id="spDone">完成</button>
+        </footer>`);
+      modalResolve = resolve;
+
+      const trail = [{ id: '0', name: '全部文件' }];
+      const picked = new Map();
+      for (const item of Array.isArray(initial) ? initial : []) {
+        if (item && item.id) picked.set(String(item.id), { id: String(item.id), name: String(item.name || item.id), path: String(item.path || item.name || item.id) });
+      }
+      const currentDir = () => trail[trail.length - 1];
+
+      const paintChosen = () => {
+        const cur = currentDir();
+        const addBtn = $('#spAdd', box);
+        if (addBtn) {
+          const atRoot = cur.id === '0';
+          const already = picked.has(cur.id);
+          addBtn.disabled = atRoot || already;
+          addBtn.textContent = atRoot ? '先进入一个文件夹' : already ? '当前目录已选择' : '添加当前目录';
+        }
+        const chosen = $('#spChosen', box);
+        if (!chosen) return;
+        chosen.innerHTML = picked.size
+          ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">${[...picked.values()]
+              .map((item) => `<span class="chip strm-scope-chip" title="路径：${esc(item.path || item.name)}">${icon('folder')}<span class="strm-scope-path">${esc(item.path || item.name)}</span><button class="btn ghost small" data-sp-remove="${esc(item.id)}" title="移除" style="padding:0 4px;height:auto;line-height:1.2">×</button></span>`)
+              .join('')}</div>`
+          : '<span class="hint">还没有选择目录</span>';
+        for (const button of chosen.querySelectorAll('[data-sp-remove]')) {
+          button.addEventListener('click', () => {
+            picked.delete(button.getAttribute('data-sp-remove'));
+            paintChosen();
+          });
+        }
+      };
+
+      const paintTrail = () => {
+        const el = $('#spPath', box);
+        if (el) el.textContent = trail.map((item) => item.name).join(' / ');
+        const up = $('#spUp', box);
+        if (up) up.disabled = trail.length <= 1;
+      };
+
+      const load = async (nextCid) => {
+        paintTrail();
+        paintChosen();
+        const list = $('#spList', box);
+        list.innerHTML = '<div class="empty">加载中…</div>';
+        try {
+          const page = await api(`/api/index/tree?cid=${encodeURIComponent(nextCid)}&limit=200&showDir=1`);
+          const dirs = (page.files || []).filter((file) => file.isDir);
+          if (!dirs.length) {
+            list.innerHTML = '<div class="empty">这里没有子文件夹</div>';
+            return;
+          }
+          list.innerHTML = dirs.map((dir) => `
+            <button class="dir-row" data-dir="${esc(dir.id)}">
+              <span>${icon('folder')} ${esc(dir.name)}</span>
+              <span class="small muted" style="margin-left:auto">${picked.has(String(dir.id)) ? '已选择 · ' : ''}进入 →</span>
+            </button>`).join('');
+          for (const row of list.querySelectorAll('[data-dir]')) {
+            row.addEventListener('click', () => {
+              const dir = dirs.find((item) => item.id === row.dataset.dir);
+              trail.push({ id: row.dataset.dir, name: dir ? dir.name : row.dataset.dir });
+              load(row.dataset.dir);
+            });
+          }
+        } catch (err) {
+          list.innerHTML = `<div class="empty">加载失败：${esc(err.message)}</div>`;
+        }
+      };
+
+      $('#spUp', box).addEventListener('click', () => {
+        if (trail.length <= 1) return;
+        trail.pop();
+        load(currentDir().id);
+      });
+      $('#spAdd', box).addEventListener('click', () => {
+        const cur = currentDir();
+        if (cur.id === '0') return;
+        const path = trail.map((item) => item.name).filter((name) => name !== '全部文件').join(' / ');
+        picked.set(cur.id, { id: cur.id, name: cur.name, path: path || cur.name });
+        paintChosen();
+      });
+      $('#spDone', box).addEventListener('click', () => {
+        closeModal([...picked.values()].map((item) => ({ id: item.id, name: item.name, path: item.path })));
+      });
+      load('0');
+    });
   }
 
   async function previewStrm() {
     const button = $('#strmPreview');
-    if (button) {
-      button.disabled = true;
-      button.textContent = '计算中…';
-    }
+    if (button) button.disabled = true;
     try {
       const baseUrl = (state.strm && state.strm.settings && state.strm.settings.baseUrl) || '';
       const plan = await api('/api/strm/preview', { method: 'POST', body: { baseUrl } });
       const stats = plan.stats || {};
       const items = plan.items || [];
+      if (state.strm) {
+        state.strm.lastDryRun = { at: Date.now(), stats, sample: items.slice(0, 20) };
+        const panel = $('#strmRunPanel');
+        if (panel) panel.innerHTML = strmRunPanelHtml(state.strm);
+      }
       openModal(`
-        <h3>预览：会写 ${stats.create || 0} 个、更新 ${stats.update || 0} 个、删除 ${stats.remove || 0} 个</h3>
-        <p class="muted small">未变化 ${stats.unchanged || 0} 个，被过滤 ${stats.filtered || 0} 个。播放前缀：<code>${esc(plan.baseUrl || '（未设置）')}</code></p>
-        ${plan.baseUrl ? '' : '<div class="banner warn">还没填「访问地址」，生成出来的 strm 会没有前缀，播放器打不开。</div>'}
-        <div class="strm-preview-list">
-          ${items.length ? items.map((item) => `<div class="mono small">${esc(item.relPath)}</div>`).join('') : '<div class="empty">没有需要新建或更新的文件</div>'}
+        <header><h2>预览：会写 ${stats.create || 0} 个、更新 ${stats.update || 0} 个、删除 ${stats.remove || 0} 个</h2><button type="button" class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
+        <div class="body">
+          <p class="muted small" style="margin:0">未变化 ${stats.unchanged || 0} 个，被过滤 ${stats.filtered || 0} 个。播放前缀：<code>${esc(plan.baseUrl || '（未设置）')}</code></p>
+          ${plan.baseUrl ? '' : '<div class="banner warn" style="margin:0">还没填「访问地址」，生成出来的 strm 会没有前缀，播放器打不开。</div>'}
+          <div class="strm-preview-list">
+            ${items.length ? items.map((item) => `<div class="mono small">${esc(item.relPath)}</div>`).join('') : '<div class="empty">没有需要新建或更新的文件</div>'}
+          </div>
         </div>
-        <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">
-          <button class="btn" data-close>关闭</button>
-          <button class="btn primary" id="strmConfirmScan">确认生成</button>
-        </div>`);
+        <footer>
+          <button type="button" class="btn" data-close>关闭</button>
+          <button type="button" class="btn primary" id="strmConfirmScan">确认生成</button>
+        </footer>`);
       const confirm = $('#strmConfirmScan');
       if (confirm) {
         confirm.addEventListener('click', () => {
@@ -7057,10 +8544,7 @@ function fmtSize(bytes) {
     } catch (err) {
       toast(`预览失败：${err.message}`, 'error');
     } finally {
-      if (button) {
-        button.disabled = false;
-        button.textContent = '预览变更';
-      }
+      if (button) button.disabled = false;
     }
   }
 
@@ -7335,7 +8819,7 @@ function fmtSize(bytes) {
     const merged = s;
     const excludes = Array.isArray(merged.excludes) ? merged.excludes.join('\n') : String(merged.excludes || '');
     const box = openModal(`
-      <header><h2>${task ? '编辑同步任务' : '新建同步任务'}</h2><button class="btn ghost" data-close>✕</button></header>
+      <header><h2>${task ? '编辑同步任务' : '新建同步任务'}</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
       <div class="body">
         <div class="field">
           <label>任务名称</label>
@@ -7447,7 +8931,7 @@ function fmtSize(bytes) {
     if (pickCloud) {
       pickCloud.addEventListener('click', async () => {
         const snapshot = snapshotSyncEditor(box);
-        const picked = await pickSyncCloud($('#edSyncCloudCid', box).value || '0');
+        const picked = await pickCloudDir($('#edSyncCloudCid', box).value || '0');
         restoreSyncEditor(box, snapshot);
         if (picked) {
           const cid = $('#edSyncCloudCid', box);
@@ -7604,23 +9088,27 @@ function fmtSize(bytes) {
     }
   }
 
-  async function pickSyncCloud(startCid = '0') {
+  async function pickCloudDir(startCid = '0', options = {}) {
+    const title = options.title || '选择要同步的网盘目录';
+    const okText = options.okText || '同步这个目录';
+    const hint = options.hint || '';
     return new Promise((resolve) => {
       const trail = [];
       let current = String(startCid || '0');
       const box = openModal(`
-        <header><h2>选择要同步的网盘目录</h2><button class="btn ghost" data-close>✕</button></header>
+        <header><h2>${esc(title)}</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
         <div class="body">
+          ${hint ? `<div class="hint" style="margin-bottom:8px">${esc(hint)}</div>` : ''}
           <div class="dirbar">
             <button class="btn small" id="spUp">上一级</button>
             <span class="dirpath" id="spPath">全部文件</span>
           </div>
           <div class="dirlist" id="spList"><div class="empty">加载中…</div></div>
         </div>
-        <div class="row" style="justify-content:flex-end;gap:8px;margin-top:6px">
-          <button class="btn" data-close>取消</button>
-          <button class="btn primary" id="spOk">同步这个目录</button>
-        </div>
+        <footer>
+          <button type="button" class="btn" data-close>取消</button>
+          <button type="button" class="btn primary" id="spOk">${esc(okText)}</button>
+        </footer>
       `);
       modalResolve = resolve;
 
@@ -7720,7 +9208,12 @@ function fmtSize(bytes) {
     else if (state.view === 'sync') renderSync();
     else if (state.view === 'organize') renderOrganize();
     else if (state.view === 'settings') renderSettings();
+    const activeTabs = { home: 'home', files: 'files', offline: 'offline', downloads: 'downloads' };
     $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === state.view));
+    $$('#tabBar button').forEach((b) => {
+      const view = b.dataset.view;
+      b.classList.toggle('active', Boolean(view) && (view === state.view || (view === activeTabs[state.view])));
+    });
   }
 
   // --------------------------------------------------------------- download
@@ -7936,7 +9429,7 @@ function fmtSize(bytes) {
         <tr><td>${esc(f.name)}</td><td class="small muted">${fmtSize(f.size)}</td><td class="small muted">${f.pickCode ? 'pickcode ' + esc(f.pickCode) : '文件夹'}</td></tr>`)
       .join('');
     const box = openModal(`
-      <header><h2>文件详情</h2><button class="btn ghost" data-close>✕</button></header>
+      <header><h2>文件详情</h2><button class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
       <div class="body"><table class="file-table"><tbody>${rows}</tbody></table></div>
       <footer><button class="btn" data-close>关闭</button></footer>`);
     $$('[data-close]', box).forEach((b) => b.addEventListener('click', () => closeModal()));
@@ -8085,7 +9578,146 @@ function fmtSize(bytes) {
     $('#nav').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-view]');
       if (!btn) return;
+      closeDrawer();
       gotoView(btn.dataset.view);
+    });
+
+    const tabBar = $('#tabBar');
+    if (tabBar) {
+      tabBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        if (btn.dataset.more) {
+          openDrawer();
+          return;
+        }
+        if (btn.dataset.view) {
+          closeDrawer();
+          gotoView(btn.dataset.view);
+        }
+      });
+    }
+    const menuBtn = $('#menuBtn');
+    if (menuBtn) menuBtn.addEventListener('click', () => {
+      const sidebar = $('#sidebar');
+      if (sidebar && sidebar.classList.contains('open')) closeDrawer();
+      else openDrawer();
+    });
+    const navMask = $('#navMask');
+    if (navMask) navMask.addEventListener('click', closeDrawer);
+    const themeBtn = $('#themeBtn');
+    if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+    document.addEventListener('click', (e) => {
+      const choice = e.target.closest('[data-theme-choice]');
+      if (choice) {
+        setThemePref(choice.dataset.themeChoice);
+        closeThemePop();
+        return;
+      }
+      if (e.target.closest('#themeBtn')) return;
+      if (!e.target.closest('.theme-wrap')) closeThemePop();
+    });
+    const searchToggle = $('#searchToggle');
+    if (searchToggle) {
+      searchToggle.addEventListener('click', () => {
+        const topbar = $('.topbar');
+        if (!topbar) return;
+        const open = topbar.classList.toggle('search-open');
+        if (open) {
+          const input = $('#searchInput');
+          if (input) setTimeout(() => input.focus(), 30);
+        }
+      });
+    }
+
+    // STRM 媒体库页：操作与表单统一事件委派（顶栏运行面板会按需局部重绘）
+    $('#content').addEventListener('click', (e) => {
+      if (!e.target.closest('.strm-page')) return;
+      const el = e.target.closest('#strmSave,#strmDiscard,#strmScan,#strmPreview,#strmCancel,#strmRebuild,#strmRotate,#strmPick,#strmScopePick,#strmScopeClear,#strmMoreBtn,#strmFiltersToggle,[data-scope-remove]');
+      if (!el) return;
+      if (el.id === 'strmSave') return saveStrmSettings();
+      if (el.id === 'strmDiscard') return discardStrmChanges();
+      if (el.id === 'strmScan') return startStrm(false, 'incremental');
+      if (el.id === 'strmPreview') return previewStrm();
+      if (el.id === 'strmCancel') return cancelStrm();
+      if (el.id === 'strmRebuild') {
+        const menu = $('#strmMoreMenu');
+        if (menu) menu.hidden = true;
+        return rebuildStrm();
+      }
+      if (el.id === 'strmRotate') return rotateStrm();
+      if (el.id === 'strmPick') return pickStrmDir();
+      if (el.id === 'strmScopePick') return pickStrmScope();
+      if (el.id === 'strmScopeClear') return clearStrmScope();
+      if (el.id === 'strmMoreBtn') {
+        const menu = $('#strmMoreMenu');
+        if (!menu) return;
+        menu.hidden = !menu.hidden;
+        el.setAttribute('aria-expanded', String(!menu.hidden));
+        return;
+      }
+      if (el.id === 'strmFiltersToggle') {
+        state.strmFiltersOpen = !state.strmFiltersOpen;
+        const card = $('#strmFiltersCard');
+        const body = $('#strmFiltersBody');
+        if (card) card.classList.toggle('open', state.strmFiltersOpen);
+        if (body) body.hidden = !state.strmFiltersOpen;
+        el.setAttribute('aria-expanded', String(state.strmFiltersOpen));
+        return;
+      }
+      if (el.hasAttribute('data-scope-remove')) return removeStrmScope(el.getAttribute('data-scope-remove'));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('#strmMoreBtn') || e.target.closest('#strmMoreMenu')) return;
+      const menu = $('#strmMoreMenu');
+      if (menu && !menu.hidden) {
+        menu.hidden = true;
+        const btn = $('#strmMoreBtn');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    $('#content').addEventListener('input', (e) => {
+      if (e.target.closest('.strm-page') && e.target.matches('input')) onStrmFormChange();
+    });
+    $('#content').addEventListener('change', (e) => {
+      if (e.target.closest('.strm-page') && e.target.matches('input')) onStrmFormChange();
+    });
+
+    // 302 播放页：统一事件委派（复制、链路折叠、高级参数折叠、保存/放弃）
+    $('#content').addEventListener('click', (e) => {
+      if (!e.target.closest('.play-page')) return;
+      const copyEl = e.target.closest('[data-copy]');
+      if (copyEl) {
+        if (copyEl.disabled) return;
+        return copyToClipboard(copyEl.getAttribute('data-copy'));
+      }
+      const el = e.target.closest('#playSaveAll,#playDiscard,#playChainToggle,#playAdvToggle');
+      if (!el) return;
+      if (el.id === 'playSaveAll') return savePlay302All();
+      if (el.id === 'playDiscard') return discardPlay302Changes();
+      if (el.id === 'playChainToggle') {
+        state.playChainOpen = !state.playChainOpen;
+        const box = $('#playChainBox');
+        if (box) box.hidden = !state.playChainOpen;
+        el.setAttribute('aria-expanded', String(state.playChainOpen));
+        return;
+      }
+      if (el.id === 'playAdvToggle') {
+        state.playAdvOpen = !state.playAdvOpen;
+        const card = $('#playAdvCard');
+        const body = $('#playAdvBody');
+        if (card) card.classList.toggle('open', state.playAdvOpen);
+        if (body) body.hidden = !state.playAdvOpen;
+        el.setAttribute('aria-expanded', String(state.playAdvOpen));
+      }
+    });
+    $('#content').addEventListener('input', (e) => {
+      if (e.target.closest('.play-page') && e.target.matches('input')) onPlayFormChange();
+    });
+    $('#content').addEventListener('change', (e) => {
+      if (e.target.closest('.play-page') && e.target.matches('input')) onPlayFormChange();
     });
 
     // 页面内的“去 302 播放 / 去 STRM 媒体库”入口，不整页刷新。
@@ -8117,13 +9749,27 @@ function fmtSize(bytes) {
       gotoView(action);
     });
 
-    $('#crumbs').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-cid]');
-      if (btn) loadFiles(btn.dataset.cid);
-      if (e.target.closest('[data-root]')) loadFiles('0');
-    });
-
     $('#toolbar').addEventListener('click', (e) => {
+      const crumb = e.target.closest('[data-cid]');
+      if (crumb) {
+        loadFiles(crumb.dataset.cid);
+        return;
+      }
+      if (e.target.closest('[data-root]')) {
+        loadFiles('0');
+        return;
+      }
+      const viewBtn = e.target.closest('[data-files-view]');
+      if (viewBtn) {
+        const next = viewBtn.dataset.filesView === 'grid' ? 'grid' : 'list';
+        if (state.filesView !== next) {
+          state.filesView = next;
+          try { localStorage.setItem('driveFilesView', next); } catch {}
+          renderToolbar();
+          renderFiles();
+        }
+        return;
+      }
       const action = e.target.closest('[data-action]');
       if (!action) return;
       const name = action.dataset.action;
@@ -8137,7 +9783,11 @@ function fmtSize(bytes) {
       else if (name === 'copy') moveSelected(true);
       else if (name === 'star') starSelected();
       else if (name === 'info') showInfo();
-      else if (name === 'download') {
+      else if (name === 'clear-selection') {
+        state.selection.clear();
+        renderToolbar();
+        renderFiles();
+      } else if (name === 'download') {
         const ids = new Set(selectedIds());
         // 勾选的文件夹同样可以下载：后端会把它展开成里面的文件。
         const targets = currentFiles()
@@ -8146,6 +9796,31 @@ function fmtSize(bytes) {
           .filter(Boolean);
         if (!targets.length) return toast('请先勾选要下载的文件或文件夹', 'error');
         downloadMany(targets);
+      }
+    });
+
+    $('#toolbar').addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'fileSort') {
+        const [key, dir] = String(e.target.value || '').split(':');
+        if (!key) return;
+        state.order = key;
+        state.asc = dir !== 'desc';
+        state.selection.clear();
+        if (state.search) doSearch(state.search);
+        else loadFiles(state.cid);
+        return;
+      }
+      if (e.target && e.target.id === 'selectAllGrid') {
+        const checked = e.target.checked;
+        state.selection.clear();
+        if (checked) currentFiles().forEach((f) => state.selection.add(f.id));
+        $$('#content [data-id]').forEach((row) => {
+          row.classList.toggle('selected', checked);
+          const box = $('[data-select]', row);
+          if (box) box.checked = checked;
+        });
+        syncSelectAll();
+        renderToolbar();
       }
     });
 
@@ -8165,8 +9840,14 @@ function fmtSize(bytes) {
         loadMore();
         return;
       }
-      const row = e.target.closest('tr[data-id]');
-      if (e.target.matches('[data-select]')) {
+      const offlineFilterBtn = e.target.closest('[data-offline-filter]');
+      if (offlineFilterBtn) {
+        state.offlineFilter = offlineFilterBtn.dataset.offlineFilter || 'all';
+        loadOffline();
+        return;
+      }
+      const row = e.target.closest('[data-id]');
+      if (e.target.matches('[data-select]') && row) {
         const id = row.dataset.id;
         if (e.target.checked) state.selection.add(id);
         else state.selection.delete(id);
@@ -8175,37 +9856,66 @@ function fmtSize(bytes) {
         renderToolbar();
         return;
       }
-      if (e.target.id === 'selectAll') {
+      if (e.target.id === 'selectAll' || e.target.id === 'selectAllGrid') {
         const checked = e.target.checked;
         state.selection.clear();
         if (checked) currentFiles().forEach((f) => state.selection.add(f.id));
-        $$('#content tbody tr[data-id]').forEach((tr) => {
-          tr.classList.toggle('selected', checked);
-          const box = $('[data-select]', tr);
+        $$('#content [data-id]').forEach((item) => {
+          item.classList.toggle('selected', checked);
+          const box = $('[data-select]', item);
           if (box) box.checked = checked;
         });
         syncSelectAll();
         renderToolbar();
         return;
       }
-      if (e.target.matches('[data-open]') && row) {
-        const file = currentFiles().find((f) => f.id === row.dataset.id);
-        if (file && file.isDir) loadFiles(file.id);
+      if (e.target.closest('[data-play-file]') && row) {
+        const fileId = e.target.closest('[data-play-file]').dataset.playFile;
+        api(`/api/strm/play-url?fileId=${enc(fileId)}`)
+          .then((data) => {
+            if (data && data.url) window.open(data.url, '_blank', 'noopener');
+            else toast('没有拿到播放地址', 'error');
+          })
+          .catch(handleError);
         return;
       }
-      // 点名称区域：文件夹进入，文件不做任何事（文件只能点行尾下载按钮）。
-      if (e.target.closest('td.name') && row) {
-        const file = currentFiles().find((f) => f.id === row.dataset.id);
-        if (file && file.isDir) loadFiles(file.id);
-        return;
-      }
-      if (e.target.matches('[data-nas]')) {
+      if (e.target.matches('[data-nas]') && row) {
         const file = currentFiles().find((f) => f.id === row.dataset.id);
         nasDownload(file);
         return;
       }
-      if (e.target.matches('[data-dl-diag]')) {
-        const pickCode = e.target.dataset.dlDiag;
+      if (e.target.closest('[data-open]') && row) {
+        const file = currentFiles().find((f) => f.id === row.dataset.id);
+        if (file && file.isDir) loadFiles(file.id);
+        return;
+      }
+      // 点名称区域：文件夹进入，文件不做任何事（文件只能点行尾按钮）。
+      if (e.target.closest('td.name') && row) {
+        if (e.target.closest('button')) return;
+        const file = currentFiles().find((f) => f.id === row.dataset.id);
+        if (file && file.isDir) loadFiles(file.id);
+        return;
+      }
+      const dlCopyEl = e.target.closest('[data-dl-copy]');
+      if (dlCopyEl) {
+        const val = dlCopyEl.getAttribute('data-dl-copy') || '';
+        if (val && val !== '-') copyToClipboard(val);
+        return;
+      }
+      const dlGotoEl = e.target.closest('[data-dl-goto]');
+      if (dlGotoEl) {
+        if (dlGotoEl.dataset.dlGoto === 'download') state.settingsTab = 'download';
+        gotoView('settings');
+        return;
+      }
+      const dlOpenEl = e.target.closest('[data-dl-open]');
+      if (dlOpenEl) {
+        openDownloadDir(dlOpenEl.dataset.dlOpen || '');
+        return;
+      }
+      const dlDiagEl = e.target.closest('[data-dl-diag]');
+      if (dlDiagEl) {
+        const pickCode = dlDiagEl.dataset.dlDiag;
         api(`/api/debug/download/${enc(pickCode)}`)
           .then((r) => {
             const lines = [
@@ -8218,11 +9928,10 @@ function fmtSize(bytes) {
               r.headers && r.headers['content-type'] ? `类型：${r.headers['content-type']}` : '',
               r.snippet ? `正文：${r.snippet.slice(0, 160)}` : '',
             ].filter(Boolean);
-            openModal({
-              title: '下载诊断',
-              body: `<pre class="small" style="white-space:pre-wrap;word-break:break-all">${esc(lines.join('\n'))}</pre>`,
-              actions: [{ label: '知道了', primary: true, value: true }],
-            });
+            openModal(`
+              <header><h2>下载诊断</h2><button type="button" class="btn ghost" data-close title="关闭" aria-label="关闭">${icon('x')}</button></header>
+              <div class="body"><pre class="small" style="white-space:pre-wrap;word-break:break-all;margin:0">${esc(lines.join('\n'))}</pre></div>
+              <footer><button type="button" class="btn primary" data-close>知道了</button></footer>`);
           })
           .catch(handleError);
         return;
@@ -8235,28 +9944,29 @@ function fmtSize(bytes) {
         }
         return;
       }
-      if (e.target.matches('[data-dl-cancel]')) {
-        const id = e.target.dataset.dlCancel;
+      if (e.target.closest('[data-dl-cancel]')) {
+        const id = e.target.closest('[data-dl-cancel]').dataset.dlCancel;
         api(`/api/nas/downloads/${enc(id)}/cancel`, { method: 'POST' })
           .then(() => { toast('已取消', 'ok'); loadDownloads(); })
           .catch(handleError);
         return;
       }
-      if (e.target.matches('[data-dl-retry]')) {
-        const id = e.target.dataset.dlRetry;
+      if (e.target.closest('[data-dl-retry]')) {
+        const id = e.target.closest('[data-dl-retry]').dataset.dlRetry;
         api(`/api/nas/downloads/${enc(id)}/retry`, { method: 'POST' })
           .then(() => { toast('已继续下载', 'ok'); loadDownloads(); })
           .catch(handleError);
         return;
       }
-      if (e.target.matches('[data-dl-relogin]')) {
+      if (e.target.closest('[data-dl-relogin]')) {
         toast('请退出登录后重新扫码 / 粘贴 Cookie，之前中断的任务会自动续传', 'info');
         showLogin();
         return;
       }
-      if (e.target.matches('[data-dl-transfer]')) {
-        const id = e.target.dataset.dlTransfer;
-        e.target.disabled = true;
+      if (e.target.closest('[data-dl-transfer]')) {
+        const transferBtn = e.target.closest('[data-dl-transfer]');
+        const id = transferBtn.dataset.dlTransfer;
+        transferBtn.disabled = true;
         api('/api/accounts/transfer', { method: 'POST', body: { taskId: id } })
           .then((data) => {
             toast('已提交秒传：辅助账号建好记录后会用辅助账号接着下（已下载的部分续传）', 'ok');
@@ -8266,19 +9976,19 @@ function fmtSize(bytes) {
             watchTransfer(id);
           })
           .catch((err) => {
-            e.target.disabled = false;
+            transferBtn.disabled = false;
             toast(err.message, 'err');
           });
         return;
       }
-      if (e.target.matches('[data-dl-remove]')) {
-        const id = e.target.dataset.dlRemove;
+      if (e.target.closest('[data-dl-remove]')) {
+        const id = e.target.closest('[data-dl-remove]').dataset.dlRemove;
         api(`/api/nas/downloads/${enc(id)}`, { method: 'DELETE' })
           .then(() => { toast('已删除任务', 'ok'); loadDownloads(); })
           .catch(handleError);
         return;
       }
-      if (e.target.matches('[data-dl-dir]')) {
+      if (e.target.closest('[data-dl-dir]')) {
         pickDownloadDir((state.downloadStatus || {}).dir || '').then((dir) => {
           if (dir === null) return;
           api('/api/nas/settings', { method: 'POST', body: { dir } })
@@ -8287,7 +9997,7 @@ function fmtSize(bytes) {
         });
         return;
       }
-      if (e.target.matches('[data-dl-sweep]')) {
+      if (e.target.closest('[data-dl-sweep]')) {
         api('/api/nas/downloads/reconcile', { method: 'POST' })
           .then((data) => {
             const moved = Number(data.moved) || 0;
@@ -8301,7 +10011,7 @@ function fmtSize(bytes) {
           .catch(handleError);
         return;
       }
-      if (e.target.matches('[data-dl-clear]')) {
+      if (e.target.closest('[data-dl-clear]')) {
         api('/api/nas/downloads/clear', { method: 'POST' })
           .then((data) => { toast(`已清理 ${data.removed || 0} 个任务`, 'ok'); loadDownloads(); })
           .catch(handleError);
@@ -8323,7 +10033,7 @@ function fmtSize(bytes) {
     // 双击：只用于进入文件夹；文件不响应双击（避免误触下载，文件用行尾按钮）。
     $('#content').addEventListener('dblclick', (e) => {
       if (e.target.closest('input,button,[data-select]')) return;
-      const row = e.target.closest('tr[data-id]');
+      const row = e.target.closest('[data-id]');
       if (!row) return;
       const file = currentFiles().find((f) => f.id === row.dataset.id);
       if (file && file.isDir) loadFiles(file.id);

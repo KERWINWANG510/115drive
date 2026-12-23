@@ -26,6 +26,8 @@ class TransferStats {
     this.day = dayKey();
     this.download = { today: 0, total: 0 };
     this.upload = { today: 0, total: 0 };
+    // 最近若干天的每日流量（首页 7 天趋势图用）：{ 'YYYY-MM-DD': { download, upload } }
+    this.history = {};
     this.loaded = false;
     this.saveTimer = null;
   }
@@ -35,6 +37,7 @@ class TransferStats {
       this.loaded = true;
       return this;
     }
+    this.history = {};
     // 主文件读不出来时退到 .bak：升级/断电时宁可回到上一次快照，也不能从 0 开始。
     for (const file of [this.file, `${this.file}.bak`]) {
       try {
@@ -42,6 +45,12 @@ class TransferStats {
         this.day = typeof raw.day === 'string' ? raw.day : this.day;
         this.download = { today: num(raw.download && raw.download.today), total: num(raw.download && raw.download.total) };
         this.upload = { today: num(raw.upload && raw.upload.today), total: num(raw.upload && raw.upload.total) };
+        this.history = {};
+        const rawHistory = raw.history && typeof raw.history === 'object' ? raw.history : {};
+        for (const [day, entry] of Object.entries(rawHistory)) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !entry || typeof entry !== 'object') continue;
+          this.history[day] = { download: num(entry.download), upload: num(entry.upload) };
+        }
         break;
       } catch (err) {
         if (err.code !== 'ENOENT') this.onError(err);
@@ -49,17 +58,35 @@ class TransferStats {
     }
     this.loaded = true;
     this.rollover();
+    this.syncTodayHistory();
     return this;
   }
 
   rollover() {
     const today = dayKey();
     if (this.day !== today) {
+      // 跨天前把前一天还记得的量留在 history 里，趋势图才不会缺昨天。
+      const prev = this.history[this.day] || { download: 0, upload: 0 };
+      prev.download = Math.max(num(prev.download), num(this.download.today));
+      prev.upload = Math.max(num(prev.upload), num(this.upload.today));
+      if (prev.download || prev.upload) this.history[this.day] = prev;
       this.day = today;
       this.download.today = 0;
       this.upload.today = 0;
       this.scheduleSave(0);
     }
+  }
+
+  syncTodayHistory() {
+    const cur = this.history[this.day] || { download: 0, upload: 0 };
+    cur.download = Math.max(num(cur.download), num(this.download.today));
+    cur.upload = Math.max(num(cur.upload), num(this.upload.today));
+    this.history[this.day] = cur;
+    // 只保留最近 14 天，首页趋势取最近 7 天。
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 14);
+    const minKey = dayKey(cutoff);
+    for (const key of Object.keys(this.history)) if (key < minKey) delete this.history[key];
   }
 
   /** kind: 'download' | 'upload' */
@@ -70,8 +97,24 @@ class TransferStats {
     const bucket = kind === 'upload' ? this.upload : this.download;
     bucket.today += size;
     bucket.total += size;
+    const entry = this.history[this.day] || { download: 0, upload: 0 };
+    entry[kind === 'upload' ? 'upload' : 'download'] = num(entry[kind === 'upload' ? 'upload' : 'download']) + size;
+    this.history[this.day] = entry;
     this.scheduleSave();
     return this.snapshot();
+  }
+
+  /** 最近 7 天（含今天），按日期升序。 */
+  recentDays(count = 7) {
+    const out = [];
+    const now = new Date();
+    for (let i = count - 1; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = dayKey(d);
+      const entry = this.history[key] || { download: 0, upload: 0 };
+      out.push({ day: key, download: num(entry.download), upload: num(entry.upload) });
+    }
+    return out;
   }
 
   snapshot() {
@@ -79,6 +122,7 @@ class TransferStats {
       day: this.day,
       download: { today: this.download.today, total: this.download.total },
       upload: { today: this.upload.today, total: this.upload.total },
+      days: this.recentDays(7),
     };
   }
 
@@ -99,7 +143,7 @@ class TransferStats {
     // 也不能把已经累计的历史覆盖成 0；同一天内「今日」同样只增不减。
     await this.reconcileFromDisk();
     const tmp = `${this.file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(this.snapshot()), { mode: 0o600 });
+    await fsp.writeFile(tmp, JSON.stringify({ ...this.snapshot(), history: this.history }), { mode: 0o600 });
     // 上一份留成 .bak：主文件写坏时还能退回去。
     await fsp.rename(this.file, `${this.file}.bak`).catch(() => {});
     await fsp.rename(tmp, this.file);
@@ -118,6 +162,16 @@ class TransferStats {
           this[kind].today = additive ? num(old.today) + this[kind].today : Math.max(this[kind].today, num(old.today));
         }
       }
+      const oldHistory = raw.history && typeof raw.history === 'object' ? raw.history : {};
+      for (const [day, entry] of Object.entries(oldHistory)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !entry || typeof entry !== 'object') continue;
+        const cur = this.history[day] || { download: 0, upload: 0 };
+        for (const kind of ['download', 'upload']) {
+          cur[kind] = additive ? num(entry[kind]) + num(cur[kind]) : Math.max(num(cur[kind]), num(entry[kind]));
+        }
+        this.history[day] = cur;
+      }
+      this.syncTodayHistory();
       this.loaded = true;
     } catch {
       // 没有历史文件 / 读坏了：按内存里的值写，交给 .bak 兜底。

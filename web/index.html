@@ -1,54 +1,168 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>115 网盘助手 · 飞牛</title>
+  <script>
+    (function () {
+      try {
+        // 只有用户手动选过才记在 driveThemePref；没选过 = 跟随系统（含飞牛宿主主题）
+        var pref = localStorage.getItem('driveThemePref');
+        var dark;
+        if (pref === 'dark' || pref === 'light') dark = pref === 'dark';
+        else dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 </head>
 <body>
   <div class="app" id="app" hidden>
-    <aside class="sidebar">
+    <div class="nav-mask" id="navMask"></div>
+
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
         <div class="brand-logo">115</div>
-        <div>
+        <div class="brand-text">
           <div class="brand-title">115 网盘助手</div>
-          <div class="brand-sub" id="userLabel">未登录</div>
+          <div class="brand-sub">飞牛 fnOS 客户端</div>
         </div>
       </div>
 
       <nav class="nav" id="nav">
-        <button data-view="home"><span class="ico">🏠</span>首页</button>
-        <button data-view="files" class="active"><span class="ico">📁</span>我的文件</button>
-        <button data-view="offline"><span class="ico">⬇️</span>离线下载</button>
-        <button data-view="downloads"><span class="ico">💾</span>下载任务 <span class="badge" id="dlBadge" hidden></span></button>
-        <button data-view="playback"><span class="ico">🎬</span>STRM 媒体库</button>
-        <button data-view="play302"><span class="ico">▶️</span>302 播放</button>
-        <button data-view="organize"><span class="ico">🎞️</span>影视整理</button>
-        <button data-view="share"><span class="ico">🔗</span>分享链接</button>
-        <button data-view="junk"><span class="ico">🧹</span>垃圾清理</button>
-        <button data-view="sync"><span class="ico">🔄</span>目录同步</button>
-        <button data-view="settings"><span class="ico">⚙️</span>设置</button>
+        <div class="nav-group-label">核心空间</div>
+        <button data-view="home">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>首页概览</span>
+        </button>
+        <button data-view="files" class="active">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+          <span>我的文件</span>
+        </button>
+        <button data-view="offline">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m8 17 4 4 4-4"/></svg>
+          <span>离线下载</span>
+        </button>
+        <button data-view="downloads">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></svg>
+          <span>下载任务</span>
+          <span class="badge" id="dlBadge" hidden></span>
+        </button>
+
+        <div class="nav-group-label">影音媒体</div>
+        <button data-view="playback">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+          <span>STRM 媒体库</span>
+        </button>
+        <button data-view="play302">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          <span>302 播放</span>
+        </button>
+        <button data-view="organize">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span>影视整理</span>
+        </button>
+
+        <div class="nav-group-label">工具与系统</div>
+        <button data-view="share">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>分享链接</span>
+        </button>
+        <button data-view="junk">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>
+          <span>垃圾清理</span>
+        </button>
+        <button data-view="sync">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+          <span>目录同步</span>
+        </button>
+        <button data-view="settings">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>系统设置</span>
+        </button>
       </nav>
 
+      <div class="side-foot">
+        <div class="side-storage" id="sideStorage">
+          <div class="side-storage-head"><span>云端容量</span><span class="mono" id="sideStoragePct">—</span></div>
+          <div class="progress"><span id="sideStorageBar" style="width:0%"></span></div>
+          <div class="side-storage-sub" id="sideStorageText">加载中…</div>
+        </div>
+        <div class="side-user">
+          <img class="side-avatar" id="sideAvatar" alt="" src="favicon.svg" />
+          <div class="side-user-main">
+            <div class="side-user-name" id="sideUserName"><span id="userLabel">未登录</span></div>
+            <div class="side-user-uid mono" id="sideUserUid">UID —</div>
+          </div>
+          <span class="vip-badge" id="sideVip" hidden>VIP</span>
+        </div>
+      </div>
     </aside>
 
-    <main class="main">
-      <div class="topbar">
-        <div class="crumbs" id="crumbs"></div>
-        <div class="spacer"></div>
-        <span class="small muted" id="uploadBadge" hidden></span>
-        <div class="search">
-          <input id="searchInput" type="search" placeholder="搜索文件…" />
-          <button class="btn" id="searchBtn">搜索</button>
+    <div class="shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="打开导航">
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+          <div class="page-title" id="crumbs"></div>
+          <div class="topbar-actions">
+            <span class="upload-badge" id="uploadBadge" hidden></span>
+            <div class="search" id="searchBar">
+              <svg class="ic search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="searchInput" type="search" placeholder="搜索文件…" />
+              <button class="btn primary small" id="searchBtn" type="button">搜索</button>
+            </div>
+            <button class="icon-btn search-toggle" id="searchToggle" type="button" title="搜索文件" aria-label="搜索文件">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+            <button class="icon-btn" id="refreshBtn" type="button" title="刷新当前页" aria-label="刷新当前页">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            </button>
+            <div class="theme-wrap">
+              <button class="icon-btn" id="themeBtn" type="button" title="主题" aria-label="主题" aria-haspopup="true" aria-expanded="false">
+                <svg class="ic theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                <svg class="ic theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              </button>
+              <div class="theme-pop" id="themePop" hidden role="dialog" aria-label="选择主题">
+                <div class="theme-pop-title">主题</div>
+                <div class="theme-options theme-options-pop" id="themePopOptions" role="radiogroup" aria-label="主题"></div>
+              </div>
+            </div>
+          </div>
         </div>
-        <button class="btn ghost" id="refreshBtn" title="刷新当前页">⟳</button>
-      </div>
+      </header>
 
       <div class="toolbar" id="toolbar"></div>
       <div class="content" id="content"></div>
-    </main>
+    </div>
+
+    <nav class="tabbar" id="tabBar">
+      <button data-view="home" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>首页</span>
+      </button>
+      <button data-view="files" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+        <span>文件</span>
+      </button>
+      <button data-view="offline" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m8 17 4 4 4-4"/></svg>
+        <span>离线</span>
+      </button>
+      <button data-view="downloads" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></svg>
+        <span>任务</span>
+        <span class="badge tab-badge" id="dlBadgeTab" hidden></span>
+      </button>
+      <button data-more="1" type="button">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+        <span>更多</span>
+      </button>
+    </nav>
   </div>
 
   <div class="modal-mask" id="loginMask">

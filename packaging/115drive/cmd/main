@@ -88,6 +88,18 @@ check_process() {
     kill -0 "$1" 2>/dev/null
 }
 
+# 进程确实不在了（或只剩僵尸——父脚本还没 wait，kill -0 对僵尸仍然成功）。
+# 刚 fork 完、还没 exec 到 node 的瞬间，/proc/<pid>/cmdline 里还是本脚本自己的路径，
+# 所以启动等待阶段不能用 is_ours 判死，否则冷启动磁盘慢时 exec 一慢就会误报
+# “Node 进程已退出”，把 PID 文件删掉后应用中心一直显示未启动、Node 却还在后台跑。
+is_dead() {
+    local pid="$1"
+    check_process "${pid}" || return 0
+    local state
+    state="$(sed -n 's/^[0-9]* (.*) \([A-Z]\).*/\1/p' "/proc/${pid}/stat" 2>/dev/null)"
+    [ "${state}" = "Z" ]
+}
+
 # PID 文件在 ${TRIM_PKGVAR} 里，NAS 重启后可能残留；只看 kill -0 会把复用了
 # 该 PID 的无关进程当成自己，stop 时误杀。所以再核对 cmdline。
 is_ours() {
@@ -145,7 +157,8 @@ start_app() {
     PORT="${PORT}" \
     TRIM_SERVICE_PORT="${PORT}" \
     nohup "${node_bin}" "${APP_DIR}/server.js" >>"${LOG_FILE}" 2>&1 &
-    echo "$!" >"${PID_FILE}"
+    local pid="$!"
+    echo "${pid}" >"${PID_FILE}"
 
     # 官方要求「启动必须在超时内确认服务就绪」，不能只看进程还在。
     # 这里等 socket 出现，再通过 socket 真正请求一次 /api/status（进程活着但 listen 失败也算失败）。
@@ -165,7 +178,7 @@ start_app() {
     local count=0
     local ready=0
     while [ "${count}" -lt 20 ]; do
-        if ! is_running; then
+        if is_dead "${pid}"; then
             break
         fi
         if [ -S "${SOCKET_PATH}" ] && probe_socket; then
@@ -176,12 +189,12 @@ start_app() {
         count=$((count + 1))
     done
 
-    if ! is_running; then
+    if is_dead "${pid}"; then
         rm -f "${PID_FILE}"
         report "启动失败（Node 进程已退出）"
     fi
     if [ "${ready}" != "1" ]; then
-        kill -TERM "$(cat "${PID_FILE}")" 2>/dev/null || true
+        kill -TERM "${pid}" 2>/dev/null || true
         rm -f "${PID_FILE}" "${SOCKET_PATH}"
         report "启动失败（20 秒内 socket 未就绪或 /api/status 探活失败，可能端口 ${PORT} 或 socket 被占用）"
     fi

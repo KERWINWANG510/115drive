@@ -68,6 +68,43 @@ test('统计：跨天只清今日，累计保留', async () => {
   await fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
+test('统计：按天记录近 7 天流量趋势（跨天保留昨天）', async () => {
+  const dir = await tmpDir();
+  const file = path.join(dir, 'stats.json');
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yKey = dayKey(y);
+  await fsp.writeFile(
+    file,
+    JSON.stringify({
+      day: yKey,
+      download: { today: 500, total: 500 },
+      upload: { today: 200, total: 200 },
+    }),
+  );
+  const stats = new TransferStats({ file });
+  await stats.load();
+  stats.add('download', 150);
+  stats.add('upload', 50);
+  const days = stats.snapshot().days;
+  assert.equal(days.length, 7, '趋势固定返回 7 天');
+  const yesterday = days.find((d) => d.day === yKey);
+  assert.ok(yesterday, '跨天后昨天仍保留在趋势里');
+  assert.equal(yesterday.download, 500);
+  assert.equal(yesterday.upload, 200);
+  const today = days[6];
+  assert.equal(today.day, dayKey());
+  assert.equal(today.download, 150);
+  assert.equal(today.upload, 50);
+
+  await stats.save();
+  const again = new TransferStats({ file });
+  await again.load();
+  const reloaded = again.snapshot().days.find((d) => d.day === yesterday.day);
+  assert.equal(reloaded.download, 500, '趋势会随 stats.json 持久化');
+  await fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
 test('统计：主文件丢了会退回 .bak', async () => {
   const dir = await tmpDir();
   const file = path.join(dir, 'stats.json');

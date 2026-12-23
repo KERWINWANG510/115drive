@@ -104,14 +104,14 @@ const syncTasks = [
 ];
 
 const offlineTasks = [
-  { infoHash: 'h1', name: '山海之间.2026.2160p.HDR.mkv', status: 1, percent: 78, size: 18.6 * GB },
-  { infoHash: 'h2', name: '城市漫游.2025.1080p.mp4', status: 1, percent: 41, size: 4.2 * GB },
-  { infoHash: 'h3', name: '纪录片合集.2024', status: 0, percent: 0, size: 32.1 * GB },
-  { infoHash: 'h4', name: '轻音乐合辑.flac', status: 2, percent: 100, size: 486 * 1024 * 1024 },
-  { infoHash: 'h5', name: '老电影修复版.mkv', status: 2, percent: 100, size: 8.3 * GB },
-  { infoHash: 'h6', name: '旅行纪录片.2025.4K', status: 1, percent: 96, size: 26.4 * GB },
-  { infoHash: 'h7', name: '摄影素材包.zip', status: 2, percent: 100, size: 1.7 * GB },
-  { infoHash: 'h8', name: '家宴录像.mp4', status: 0, percent: 0, size: 3.8 * GB },
+  { infoHash: 'h1', name: '山海之间.2026.2160p.HDR.mkv', status: 1, percent: 78, size: 18.6 * GB, url: 'magnet:?xt=urn:btih:h1' },
+  { infoHash: 'h2', name: '城市漫游.2025.1080p.mp4', status: 1, percent: 41, size: 4.2 * GB, url: 'magnet:?xt=urn:btih:h2' },
+  { infoHash: 'h3', name: '纪录片合集.2024', status: 0, percent: 0, size: 32.1 * GB, url: 'ed2k://|file|doc.rar|34464308511|ABC|/' },
+  { infoHash: 'h4', name: '轻音乐合辑.flac', status: 2, percent: 100, size: 486 * 1024 * 1024, url: 'https://example.com/music.flac' },
+  { infoHash: 'h5', name: '老电影修复版.mkv', status: 2, percent: 100, size: 8.3 * GB, url: 'magnet:?xt=urn:btih:h5' },
+  { infoHash: 'h6', name: '旅行纪录片.2025.4K', status: 1, percent: 96, size: 26.4 * GB, url: 'magnet:?xt=urn:btih:h6' },
+  { infoHash: 'h7', name: '摄影素材包.zip', status: 2, percent: 100, size: 1.7 * GB, url: 'https://example.com/photo.zip' },
+  { infoHash: 'h8', name: '家宴录像.mp4', status: 0, percent: 0, size: 3.8 * GB, url: 'https://example.com/family.mp4' },
 ];
 
 const junkRules = [
@@ -144,6 +144,12 @@ const junkResult = {
   candidates: junkCandidates,
 };
 
+// STRM 同步目录（演示数据用顶层目录 f01..f06 当作可选目录）
+let strmCids = ['f01', 'f01x'];
+const strmDirNames = {
+  f01: '电影', f01x: '下载 / 电影', f02: '剧集', f03: '照片与家庭录像', f04: '音乐', f05: '工作文档', f06: '软件与镜像',
+};
+
 function strmPayload() {
   return {
     settings: {
@@ -152,6 +158,8 @@ function strmPayload() {
       enabled: true, intervalMinutes: 30, fullIntervalHours: 24, hasSecret: true,
       port: 8099, migrationRequired: false,
       probeEnabled: true, probeTimeoutMs: 4000, linkCacheSeconds: 120, allowServerUaFallback: true,
+      cids: strmCids.slice(),
+      cidItems: strmCids.map((id) => { const p = strmDirNames[id] || id; return { id, name: p.split(' / ').pop(), path: p }; }),
     },
     state: 'idle',
     total: 1286,
@@ -172,6 +180,7 @@ function strmPayload() {
       },
     },
     playMode: 'auto',
+    lastDryRun: { at: now - 2 * 60 * 1000, stats: { create: 0, update: 0, remove: 0, unchanged: 77 }, sample: [] },
     samples: [
       { relPath: '电影/山海之间.2026.2160p.HDR.strm', url: 'http://192.168.1.20:8099/p/f07?sig=demo' },
       { relPath: '剧集/城市漫游.S01E03.1080p.strm', url: 'http://192.168.1.20:8099/p/f21?sig=demo' },
@@ -494,7 +503,7 @@ function organizePayload() {
       dependencies: {
         loggedIn: true, index: { ready: true },
         strm: { configured: true, dir: '/vol1/1000/影视/STRM' },
-        tmdb: { enabled: true, keyConfigured: true },
+        tmdb: { enabled: true, keyConfigured: false },
       },
     },
     throttle: {
@@ -509,7 +518,7 @@ function organizePayload() {
     dependencies: {
       loggedIn: true, index: { ready: true },
       strm: { configured: true, dir: '/vol1/1000/影视/STRM' },
-      tmdb: { enabled: true, keyConfigured: true },
+      tmdb: { enabled: true, keyConfigured: false },
     },
   };
 }
@@ -568,9 +577,16 @@ function api(url) {
       offline: { used: 13, total: 50, remain: 37, consistent: true, taskCount: 3, unavailable: false },
       downloads: { running: 2, queued: 1, total: 6, concurrency: 3, dir: '/vol1/1000/下载', cacheDir: '/vol1/1000/下载/.cache' },
       index: { ready: true, total: 18234, scannedAt: now - 6 * 60 * 1000 },
+      spaceUsage: { video: 3.9 * 1024 * GB, image: 0, other: 2.52 * 1024 * GB, used: 6.42 * 1024 * GB },
+      
       transfer: {
         download: { today: 3.42 * GB, total: 268.7 * GB },
         upload: { today: 1.18 * GB, total: 96.4 * GB },
+        days: Array.from({ length: 7 }, (_, i) => ({
+          day: new Date(now - (6 - i) * 86400000).toISOString().slice(0, 10),
+          download: [0.8, 1.6, 0.4, 2.2, 3.4, 1.1, 2.6][i] * GB,
+          upload: [0.2, 0.5, 0.1, 0.8, 1.4, 0.4, 1.18][i] * GB,
+        })),
       },
     };
   }
@@ -624,22 +640,23 @@ function api(url) {
         { id: 'a8821001', userName: '备用号', uid: '8821001', vip: 0, status: { state: 'normal' }, usage: { today: 18.2 * GB, limit: 600 * GB } },
         { id: 'a8821002', userName: '家人号', uid: '8821002', vip: 0, status: { state: 'cooling', reason: '限速冷却中，约 12 分钟后恢复' }, usage: { today: 42.8 * GB, limit: 600 * GB } },
       ],
-      policy: { mode: 'always', limitGB: 600, minSpeedMB: 20, cooldownMinutes: 30, deleteAfterTransfer: false, shareFallback: true },
+      policy: { mode: 'always', dailyLimitGB: 600, throttleMBps: 10, cooldownHours: 6, deleteAfterDownload: true, shareFallback: true },
     };
   }
   if (p === '/api/index') {
     return {
       ready: true, state: 'ready', total: 18234, files: 16931, dirs: 1303,
-      scannedAt: now - 6 * 60 * 1000, dirtyDirs: 0, schedule: { enabled: true, intervalMinutes: 30 },
+      scannedAt: now - 6 * 60 * 1000, dirtyDirs: 0, watchSeconds: 15,
+      file: '/vol1/@appdata/115drive/data/index/index-12492486.json', loadedFrom: '/vol1/@appdata/115drive/data/index/index-12492486.json',
+      schedule: { enabled: true, mode: 'daily', time: '03:00', hours: 24, maxDepth: 20, nextScanAt: now + 3600000, description: '每天 03:00' },
     };
   }
   if (p === '/api/index/watch') return { settings: { watchSeconds: 15 } };
   if (p === '/api/nas/settings') {
     return {
-      settings: {
-        dir: '/vol1/1000/下载', cacheDir: '/vol1/1000/下载/.cache', multiSource: true,
-        downloadConcurrency: 3, indexSettings: { watchSeconds: 15 },
-      },
+      dir: '/vol1/1000/下载', cacheDir: '/vol1/1000/下载/.cache', concurrency: 3, running: 0, queued: 0,
+      multiSource: false, nightStart: '', segments: 2, connBudget: 4, segmentMinBytes: 256 * 1024 * 1024,
+      hostPicker: false, defaultDir: '/vol1/1000/下载',
     };
   }
   if (p === '/api/storage') {
@@ -734,6 +751,18 @@ const server = http.createServer((req, res) => {
       req.on('data', (chunk) => { body += chunk; });
       req.on('end', () => {
         if (url.pathname === '/api/junk/scan') sendJson(res, 200, junkResult);
+        else if (url.pathname === '/api/strm/settings') {
+          let data = {};
+          try { data = JSON.parse(body || '{}') || {}; } catch { data = {}; }
+          if (Array.isArray(data.cids)) strmCids = [...new Set(data.cids.map(String).filter(Boolean))];
+          sendJson(res, 200, {
+            ok: true,
+            settings: strmPayload().settings,
+            status: { state: 'idle', total: 1286 },
+            baseChanged: false,
+            regenerating: false,
+          });
+        }
         else if (url.pathname.startsWith('/api/organize/')) {
           const handled = organizePost(url, body);
           if (handled) sendJson(res, handled[0], handled[1]);

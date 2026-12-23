@@ -14,6 +14,11 @@ test('目录选择器：显式请求系统目录，取消不再静默降级', ()
   assert.match(APP, /pickUserFile\(\{[\s\S]{0,120}?directory:\s*true/, 'pickUserFile 必须传 directory: true');
   assert.match(APP, /okText:\s*'选择此目录'/, '系统选择器应显示明确的确认文案');
   assert.match(APP, /\[picker\]/, '应保留目录选择器诊断日志');
+  assert.match(
+    APP,
+    /code === -1 \|\| \/cancel\|取消\|operation failed\|abort\|closed\/i\.test\(pickedResult\.msg\)/,
+    '系统选择器取消时返回 Operation failed 不能弹错误提示',
+  );
 });
 
 test('目录选择器：缓存/STRM 只授权目录，不覆盖默认下载目录', () => {

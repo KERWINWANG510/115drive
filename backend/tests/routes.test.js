@@ -1334,6 +1334,22 @@ test('STRM 设置：改访问地址会自动触发一次增量重写（regenerat
   });
 });
 
+test('STRM 设置：同步目录 cids 提交才透传，不提交保持原值', async () => {
+  await withServer(async (base, state) => {
+    let res = await postJson(base, '/api/strm/settings', { cids: ['100', '200'] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(state.strmSettingsCalls.at(-1).patch.cids, ['100', '200']);
+
+    res = await postJson(base, '/api/strm/settings', { cids: [] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(state.strmSettingsCalls.at(-1).patch.cids, [], '提交空数组表示清空范围');
+
+    res = await postJson(base, '/api/strm/settings', { mode: 'auto' });
+    assert.equal(res.status, 200);
+    assert.equal(state.strmSettingsCalls.at(-1).patch.cids, undefined, '没提交 cids 时不能把已有范围清掉');
+  });
+});
+
 test('STRM 设置：302 页只保存播放字段，不会把生成字段清空', async () => {
   await withServer(async (base, state) => {
     const res = await postJson(base, '/api/strm/settings', {

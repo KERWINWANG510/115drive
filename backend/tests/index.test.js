@@ -599,6 +599,36 @@ test('1.6.0 修复：旧格式索引里没列全的目录同样要回源', async
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('collectFiles：按 cid 收集只返回指定目录子树，相对路径从该目录开始', async () => {
+  const tree = {
+    0: [
+      { id: '10', name: '动画', isDir: true, updatedAt: 100 },
+      { id: '20', name: 'root.mkv', isDir: false, size: 10, updatedAt: 100 },
+    ],
+    10: [
+      { id: '11', name: '火影', isDir: true, updatedAt: 100 },
+      { id: '12', name: 'top.mkv', isDir: false, size: 10, updatedAt: 100 },
+    ],
+    11: [{ id: '13', name: 'ep1.mkv', isDir: false, size: 10, updatedAt: 100 }],
+  };
+  const { dir, index } = makeIndex({ tree });
+  index.bindAccount({ UID: '793' });
+  await scan(index);
+
+  assert.equal(index.collectFiles().length, 3, '不传 cids 返回整个索引');
+
+  const byName = Object.fromEntries(index.collectFiles({ cids: ['10'] }).map((f) => [f.name, f]));
+  assert.deepEqual(Object.keys(byName).sort(), ['ep1.mkv', 'top.mkv'], '只收指定目录子树里的文件');
+  assert.deepEqual(byName['top.mkv'].segments, [], '直接位于所选目录的文件相对路径为空');
+  assert.deepEqual(byName['ep1.mkv'].segments, ['火影'], '子目录保留相对所选目录的层级，不含所选目录自身');
+  assert.equal(byName['ep1.mkv'].path, '全部文件 / 动画 / 火影', 'path 仍是可读全路径');
+
+  assert.deepEqual(index.collectFiles({ cids: ['999'] }), [], '未知 cid 不能退回全量');
+  assert.equal(index.collectFiles({ cids: ['0'] }).length, 3, "根目录 '0' 等价于不限定");
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('1.6.0 自动核对：目录快照指纹只随内容变化', async () => {
   const { dir, index } = makeIndex();
   index.bindAccount({ UID: '792' });
